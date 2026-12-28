@@ -348,16 +348,18 @@ test('planejar um dia de descanso e começar por ele', async ({ page }) => {
 })
 
 test('cronômetro para fora do treino e guarda o tempo de cada exercício', async ({ page }) => {
-  await page.clock.install()
+  // Adianta só a hora: congelar o relógio inteiro pararia também as animações.
+  await page.addInitScript(() => { const real = Date.now; let mais = 0; Date.now = () => real() + mais; Object.assign(window, { adianta: (ms: number) => { mais += ms } }) })
+  const adianta = (ms: number) => page.evaluate((x) => (window as unknown as { adianta: (n: number) => void }).adianta(x), ms)
   await entrar(page)
   await bt(page, 'Começar treino').click()
   await bt(page, 'Pular').click()
-  await page.clock.fastForward(60000)
+  await adianta(60000)
   await expect(page.getByLabel('Tempo de treino')).toHaveText(/^1:0\d$/)
   await bt(page, 'Sair').click()
   await bt(page, 'Pausar e voltar depois').click()
   await expect.poll(async () => (await ler(page)).ativa.pausada).toBeTruthy()
-  await page.clock.fastForward(300000)
+  await adianta(300000)
   await page.getByRole('link', { name: 'Começar' }).click()
   await bt(page, 'Continuar treino').click()
   await expect(page.getByLabel('Tempo de treino')).toHaveText(/^1:0\d$/)
