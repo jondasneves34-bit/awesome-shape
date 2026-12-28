@@ -63,5 +63,6 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   const sw = navigator.serviceWorker
   // Na primeira visita não há versão antiga para trocar.
   if (sw.controller) sw.addEventListener('controllerchange', () => { if (!estado().ativa) location.reload() })
-  void sw.register(`${import.meta.env.BASE_URL}sw.js`)
+  // Falha quando a página recarrega no meio ou não há rede. A próxima abertura tenta de novo.
+  sw.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {})
 }
