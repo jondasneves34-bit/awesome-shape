@@ -306,8 +306,8 @@ test('dados ilegíveis são guardados, não apagados', async ({ page }) => {
   expect(await page.evaluate(() => localStorage.getItem('awesome-shape-ilegivel'))).toBe('{quebrado')
 })
 
-test('todas as telas: sem corte lateral, toque de 44 px e acessíveis', async ({ page }) => {
-  test.setTimeout(120000)
+test('todas as telas: sem corte lateral, toque de 44 px e acessíveis, no claro e no escuro', async ({ page }) => {
+  test.setTimeout(180000)
   await entrar(page)
   await com(page, { log: passado(3, 2, 1), recorde: 30, quadros: ['fogo', 'emblemas', 'desafios', 'atividade', 'musculos', 'tempo', 'recordes', 'cargas', 'peso'], pesos: [{ d: dia(9), kg: 82 }, { d: dia(1), kg: 81 }], meta: { kg: 76, de: 82, d: dia(9) } })
   const rotas = ['/', '/plano', '/plano/0', '/exercicios', '/ex/barbell-bench-press', '/ex/wall-push', '/ex/barbell-bench-press/entenda', '/comecar', '/estatistica', '/ajustes', '/perguntas']
@@ -318,13 +318,38 @@ test('todas as telas: sem corte lateral, toque de 44 px e acessíveis', async ({
     for (const w of [320, 390]) {
       await page.setViewportSize({ width: w, height: 700 })
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${r} em ${w}`).toBeLessThanOrEqual(0)
+      expect(await page.locator('.seletor button').evaluateAll((l) => l.filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.textContent)), `opções em ${r}, ${w}`).toEqual([])
     }
     expect(await page.locator('.logo').evaluateAll((l) => l.filter((x) => x.scrollWidth > x.clientWidth).length), `logo em ${r}`).toBe(0)
     const pequenos = await page.locator('main button:visible, nav a:visible').evaluateAll((l) => l.filter((b) => b.getBoundingClientRect().height < 43.5).map((b) => b.textContent))
     expect(pequenos, r).toEqual([])
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
-    expect(violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.html.slice(0, 120)).join(' | ')}`), r).toEqual([])
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
+      expect(violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.html.slice(0, 120)).join(' | ')}`), `${r} ${colorScheme}`).toEqual([])
+    }
   }
+})
+
+test('aparência: acompanha o celular e aceita escolha fixa', async ({ page }) => {
+  const cor = () => page.locator('.ajustes section').first().evaluate((x) => getComputedStyle(x).backgroundColor)
+  const barra = () => page.locator('meta[name=theme-color]').evaluateAll((l) => l.map((m) => (m as HTMLMetaElement).content))
+  await page.emulateMedia({ colorScheme: 'light' })
+  await entrar(page)
+  await page.goto('./#/ajustes')
+  const clara = await cor()
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect.poll(cor).not.toBe(clara)
+  const escura = await cor()
+  await bt(page, 'Clara').click()
+  await expect.poll(cor).toBe(clara)
+  await page.reload()
+  await expect.poll(cor).toBe(clara)
+  expect(await barra()).toEqual(['#f3f4f6', '#f3f4f6'])
+  await page.emulateMedia({ colorScheme: 'light' })
+  await bt(page, 'Escura').click()
+  await expect.poll(cor).toBe(escura)
+  expect(await barra()).toEqual(['#0e1115', '#0e1115'])
 })
 
 test('planejar um dia de descanso e começar por ele', async ({ page }) => {

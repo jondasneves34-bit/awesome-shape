@@ -20,7 +20,7 @@ npm run build && npm run e2e      # o app inteiro em Android e iPhone
 
 ## Publicar
 
-Todo envio para `main` testa e publica no GitHub Pages (`.github/workflows/publicar.yml`). No repositório, em **Settings > Pages**, a origem precisa ser **GitHub Actions**.
+Todo envio para `main` publica na Vercel (`vercel.json`), em https://awesome-shape.vercel.app, depois dos testes das regras de treino. Também testa tudo e publica no GitHub Pages (`.github/workflows/publicar.yml`), o endereço antigo. No repositório, em **Settings > Pages**, a origem precisa ser **GitHub Actions**.
 
 ## Onde mexer
 

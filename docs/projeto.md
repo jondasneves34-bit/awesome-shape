@@ -94,4 +94,6 @@ Vite, TypeScript, Preact, three (player do TalkToFit), GSAP. Dados em armazename
 - **Força:** carga máxima estimada pela fórmula de Epley, só com séries de até 12 repetições.
 - **Emblemas:** Ferro Quente (25 dias), Forja Acesa (50), Aço Temperado (100), Lenda da Forja (365).
 - **Boneco:** cada face do corpo recebe o músculo que mais exercícios pintam ali (`scripts/mapa.mjs`).
+- **Aparência:** automática (segue o celular), clara ou escura, em Ajustes. A Apple recomenda só seguir o sistema (`dark-mode.md › Best practices`); a escolha fixa é pedido de quem usa, e a automática é o padrão. Cores com `light-dark()` em `src/estilo.css`: `--vermelha`, `--azul` e `--verde` são fundos com texto branco, e as versões `-traco` são para texto e linhas.
+- **Revisão de design:** feita com [apple-design-skill](https://github.com/dickwu/apple-design-skill). A barra de abas flutua e o play fica dentro dela, para não cobrir o conteúdo; escolhas entre opções usam controle segmentado; contornos grossos viraram preenchimento.
 - **Logo:** opção C de `docs/logo/opcoes.png`, o "A" que segura uma barra no travessão. Desenho em `src/ui/Logo.tsx` e `public/icones/icone.svg`; `node scripts/icones.mjs` refaz os ícones.

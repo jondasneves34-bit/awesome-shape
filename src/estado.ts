@@ -32,9 +32,11 @@ export interface Estado {
   desafios: Mes | null
   /** Quadros visíveis na Estatística. */
   quadros: string[]
+  tema: Tema
 }
+export type Tema = 'auto' | 'claro' | 'escuro'
 export const QUADROS = ['fogo', 'emblemas', 'desafios', 'atividade', 'musculos', 'tempo']
-const VAZIO: Estado = { v: 1, perfil: null, plano: [], prox: 0, meus: [], cargas: {}, log: [], seguros: [], presilhas: 0, recorde: 0, voltas: 0, aulas: [], ativa: null, agenda: {}, pesos: [], meta: null, desafios: null, quadros: QUADROS }
+const VAZIO: Estado = { v: 1, perfil: null, plano: [], prox: 0, meus: [], cargas: {}, log: [], seguros: [], presilhas: 0, recorde: 0, voltas: 0, aulas: [], ativa: null, agenda: {}, pesos: [], meta: null, desafios: null, quadros: QUADROS, tema: 'auto' }
 const CHAVE = 'awesome-shape'
 
 const DATA = /^\d{4}-\d\d-\d\d$/
@@ -50,6 +52,7 @@ export function validar(x: unknown): Estado | null {
   if (o.meta && ![o.meta.kg, o.meta.de].every((n) => n > 0)) return null
   if (o.desafios && !(DATA.test(`${o.desafios.mes}-01`) && Array.isArray(o.desafios.lista) && o.desafios.lista.every((d) => d.id in TEXTO && d.meta > 0))) return null
   if (o.quadros && !Array.isArray(o.quadros)) return null
+  if (o.tema && !['auto', 'claro', 'escuro'].includes(o.tema)) return null
   const dias = [...o.plano, ...o.meus, ...Object.values(o.agenda ?? {}), ...(o.ativa ? [o.ativa.dia] : [])]
   if (!dias.every((d) => typeof d?.nome === 'string' && Array.isArray(d.itens) && d.itens.every((i) => existe(i.ex) && [i.s, i.lo, i.hi, i.r].every(Number.isFinite)))) return null
   if (!o.log.every((s) => DATA.test(s?.d) && Array.isArray(s.ex) && s.ex.every((e) => existe(e.id) && Array.isArray(e.s)))) return null

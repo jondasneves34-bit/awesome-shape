@@ -43,6 +43,12 @@ function App() {
     return () => clearTimeout(t)
   }, [e.plano, e.meus, e.agenda, e.perfil?.sexo])
 
+  useEffect(() => {
+    document.documentElement.dataset.tema = e.tema
+    // A barra do celular segue a escolha feita no app, não só a do sistema.
+    document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]').forEach((m, i) => { m.content = (e.tema === 'auto' ? i === 1 : e.tema === 'escuro') ? '#0e1115' : '#f3f4f6' })
+  }, [e.tema])
+
   const [, base, id, sub] = rota.split('/')
   if (!e.perfil || base === 'perguntas') return <Entrada />
   if (base === 'treino') return <Treino />

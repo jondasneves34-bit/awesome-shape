@@ -12,7 +12,7 @@ import { NOMES } from '../src/ui/Boneco'
 
 const H = '2026-12-28' // segunda
 const perfil: Perfil = { objetivo: 'musculo', modo: 'musculacao', nivel: 2, flexoes: 12, barras: 3, dias: [1, 3, 5], minutos: 60, equip: ['halter', 'barra', 'banco', 'rack', 'polia', 'maquina', 'barrafixa'], dores: [], restrito: false, sexo: 'male', hora: '18:00' }
-const estado = (x: Partial<Estado> = {}, p: Partial<Perfil> = {}): Estado => ({ v: 1, perfil: { ...perfil, ...p }, plano: gerar({ ...perfil, ...p }), prox: 0, meus: [], cargas: {}, log: [], seguros: [], presilhas: 0, recorde: 0, voltas: 0, aulas: [], ativa: null, agenda: {}, pesos: [], meta: null, desafios: null, quadros: [], ...x })
+const estado = (x: Partial<Estado> = {}, p: Partial<Perfil> = {}): Estado => ({ v: 1, perfil: { ...perfil, ...p }, plano: gerar({ ...perfil, ...p }), prox: 0, meus: [], cargas: {}, log: [], seguros: [], presilhas: 0, recorde: 0, voltas: 0, aulas: [], ativa: null, agenda: {}, pesos: [], meta: null, desafios: null, quadros: [], tema: 'auto', ...x })
 const sessao = (d: string, x: Partial<Sessao> = {}): Sessao => ({ d, tipo: 'treino', nome: 'Treino', cor: 'vermelha', min: 40, ex: [{ id: 'barbell-bench-press', s: [[8, 60], [8, 60]], t: 300 }], ...x })
 
 describe('semana do plano', () => {
