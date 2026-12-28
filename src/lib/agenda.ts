@@ -1,0 +1,81 @@
+import type { Estado } from '../estado'
+import { comCarga, ex, EXERCICIOS, MUSCULOS } from './base'
+import { disponivel, ESCADAS, mobilidade, OPCOES, prescrever, volume, type Dia } from './plano'
+import { diaSemana, somar } from './sequencia'
+
+/** O que está marcado para um dia. `i` é a posição no plano. */
+export type Previsto = { tipo: 'plano'; dia: Dia; i: number } | { tipo: 'agenda'; dia: Dia } | { tipo: 'descanso' }
+
+export const treinou = (e: Estado, d: string) => e.log.some((s) => s.d === d && s.tipo !== 'mobilidade')
+
+/** Do dia de hoje em diante. O plano é uma fila: o que você marcou por conta própria não gasta a vez dele. */
+export function previstos(e: Estado, hoje: string, n: number): Map<string, Previsto> {
+  const saida = new Map<string, Previsto>()
+  let prox = e.prox
+  for (let k = 0; k < n; k++) {
+    const d = somar(hoje, k)
+    if (e.agenda[d]) saida.set(d, { tipo: 'agenda', dia: e.agenda[d] })
+    else if (e.plano.length && e.perfil!.dias.includes(diaSemana(d)) && !(k === 0 && treinou(e, d))) {
+      const i = prox++ % e.plano.length
+      saida.set(d, { tipo: 'plano', dia: e.plano[i], i })
+    } else saida.set(d, { tipo: 'descanso' })
+  }
+  return saida
+}
+
+/** Segunda a domingo. `s` = 1 é a semana que vem. */
+export const semana = (hoje: string, s = 0) => Array.from({ length: 7 }, (_, i) => somar(hoje, i - ((diaSemana(hoje) + 6) % 7) + 7 * s))
+
+/** Regiões que o treino mira: primeiro o alvo de cada exercício, depois quem mais ajuda. */
+export function regioes(d: Dia, n = 4): string[] {
+  const v = volume(d.itens)
+  const alvos = d.itens.map((i) => ex(i.ex).m[0][0]).filter((m) => v[m])
+  return [...new Set([...alvos, ...Object.keys(v).sort((a, b) => v[b] - v[a])])].slice(0, n).map((m) => MUSCULOS[m])
+}
+
+const GRANDES = ['Chest', 'Lats', 'Upper Back', 'Quads', 'Hamstrings', 'Glutes', 'Side Delts', 'Rear Delts', 'Biceps', 'Triceps', 'Calves', 'Core']
+const CONHECIDOS = [...Object.values(OPCOES).flat(), ...Object.values(ESCADAS).flatMap((x) => x.degraus.map((g) => g.ex))]
+const CARDIO = ['incline-treadmill-walk', 'upright-stationary-bike', 'elliptical', 'steady-state-rowing-machine', 'shadow-boxing', 'step-jack', 'march']
+const junta = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}` : l[0])
+
+export interface Sugestao { dia: Dia; porque: string }
+/** Ideias para um dia livre, olhando o que vem antes e depois dele e o que falta na semana. */
+export function sugerir(e: Estado, data: string, hoje: string): Sugestao[] {
+  const p = e.perfil!
+  const leve: Sugestao = { dia: { ...mobilidade(Number(data.slice(-2))) }, porque: 'Mantém a sequência e solta as articulações sem cansar.' }
+  if (p.restrito) return [leve]
+  const fila = previstos(e, hoje, 21)
+  const doDia = (d: string) => {
+    const x = fila.get(d)
+    if (x && x.tipo !== 'descanso') return volume(x.dia.itens)
+    return volume(e.log.filter((s) => s.d === d).flatMap((s) => s.ex.map((y) => ({ ex: y.id, s: y.s.length }))))
+  }
+  const vizinhos = [somar(data, -1), somar(data, 1)].map(doDia)
+  const ocupado = (m: string) => vizinhos.some((v) => (v[m] ?? 0) >= 2)
+  const semanal = volume(e.plano.flatMap((d) => d.itens))
+  const faltam = GRANDES.filter((m) => !ocupado(m)).sort((a, b) => (semanal[a] ?? 0) - (semanal[b] ?? 0))
+
+  const itens: Dia['itens'] = []
+  const usados: string[] = []
+  const giro = Number(data.slice(-2))
+  for (const m of faltam) {
+    if (itens.length === 5) break
+    const serve = (id: string) => { const x = ex(id); return x.m[0][0] === m && disponivel(x, p) && !(p.modo === 'calistenia' && comCarga(x)) && !itens.some((i) => i.ex === id) }
+    let lista = CONHECIDOS.filter(serve)
+    if (!lista.length) lista = EXERCICIOS.filter((x) => ['Cardio', 'Mobility', 'Stretch'].indexOf(x.p) < 0 && serve(x.id)).map((x) => x.id)
+    if (!lista.length) continue
+    itens.push({ ...prescrever(ex(lista[giro % lista.length]), p, false), s: p.nivel === 1 ? 2 : 3 })
+    usados.push(MUSCULOS[m].toLowerCase())
+  }
+  const amanha = fila.get(somar(data, 1))
+  const cedo = vizinhos.every((v) => Object.keys(v).length > 0)
+  const lista: Sugestao[] = []
+  if (itens.length >= 3) lista.push({ dia: { nome: 'Reforço sob medida', cor: 'verde', itens }, porque: `${junta(usados.slice(0, 3))} têm menos séries na sua semana${amanha && amanha.tipo !== 'descanso' ? ` e não atrapalham o treino do dia seguinte (${amanha.dia.nome.toLowerCase()})` : ''}.`.replace(/^./, (c) => c.toUpperCase()) })
+  const cardio = CARDIO.map(ex).filter((x) => disponivel(x, p))[0]
+  if (cardio) {
+    const min = p.nivel === 1 ? 15 : p.nivel === 2 ? 20 : 30
+    lista.push({ dia: { nome: 'Cardio leve', cor: 'verde', itens: [{ ex: cardio.id, s: 1, lo: 600, hi: min * 60, r: 0, rir: 5 }] }, porque: `${min} minutos em ritmo de conversa: ganha fôlego sem roubar força do próximo treino.` })
+  }
+  // Entre dois dias de treino, o corpo rende mais com algo leve.
+  return cedo ? [leve, ...lista.reverse()] : [...lista, leve]
+}

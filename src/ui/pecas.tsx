@@ -1,0 +1,124 @@
+import type { ComponentChildren } from 'preact'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import gsap from 'gsap'
+import type { Cor } from '../lib/plano'
+
+export const calmo = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** Endereço da tela atual, sem o #. */
+export function useRota(): string {
+  const le = () => location.hash.slice(1) || '/'
+  const [r, muda] = useState(le)
+  // Antes de pintar: com useEffect, uma troca de endereço logo na abertura se perdia.
+  useLayoutEffect(() => {
+    const o = () => { muda(le()); scrollTo(0, 0) }
+    addEventListener('hashchange', o)
+    return () => removeEventListener('hashchange', o)
+  }, [])
+  return r
+}
+export const ir = (r: string) => { location.hash = r }
+
+export function Folha({ aberta, fechar, titulo, children }: { aberta: boolean; fechar: () => void; titulo: string; children: ComponentChildren }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current!
+    if (aberta && !d.open) {
+      d.showModal()
+      if (!calmo()) gsap.fromTo(d, { y: 60, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.32, ease: 'expo.out', clearProps: 'all' })
+    } else if (!aberta && d.open) d.close()
+  }, [aberta])
+  return (
+    <dialog ref={ref} class="folha" aria-label={titulo} onClose={fechar} onClick={(e) => e.target === ref.current && fechar()}>
+      <header><h2>{titulo}</h2><button class="fechar" onClick={fechar} aria-label="Fechar">✕</button></header>
+      {aberta && children}
+    </dialog>
+  )
+}
+
+export function Passo({ rotulo, valor, muda, passo = 1, min = 0, max = 999, unidade }: { rotulo: string; valor: number; muda: (n: number) => void; passo?: number; min?: number; max?: number; unidade?: string }) {
+  const cerca = (n: number) => Math.min(max, Math.max(min, Math.round(n * 100) / 100))
+  // Grava enquanto digita: no Safari do iPhone, tocar em um botão não tira o foco do campo.
+  const [texto, escreve] = useState<string | null>(null)
+  const digita = (c: HTMLInputElement) => { escreve(c.value); if (!c.validity.badInput) muda(cerca(c.valueAsNumber || 0)) }
+  return (
+    <div class="passo">
+      <button aria-label={`Menos ${rotulo}`} onClick={() => muda(cerca(valor - passo))}>−</button>
+      <label>
+        <input type="number" inputMode="decimal" min={min} max={max} step="any" aria-label={rotulo} value={texto ?? valor} onFocus={(e) => e.currentTarget.select()} onInput={(e) => digita(e.currentTarget)} onBlur={() => escreve(null)} />
+        <span>{unidade ?? rotulo}</span>
+      </label>
+      <button aria-label={`Mais ${rotulo}`} onClick={() => muda(cerca(valor + passo))}>+</button>
+    </div>
+  )
+}
+
+export interface Anilha { cor: Cor; letra: string; feita: boolean; dica: string }
+const ALTURA: Record<Cor, number> = { vermelha: 100, azul: 93, amarela: 85, verde: 70, branca: 40 }
+/** A barra da semana. `nova` anima a entrada da última anilha feita. */
+export function Barra({ anilhas, presilhas, nova }: { anilhas: Anilha[]; presilhas: number; nova?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!nova || calmo()) return
+    const feitas = ref.current!.querySelectorAll('.anilha.feita')
+    const alvo = feitas[feitas.length - 1]
+    if (!alvo) return
+    // A anilha desliza, bate nas outras e a barra inteira sente o peso.
+    const t = gsap.timeline({ delay: 0.25 })
+    t.from(alvo, { x: 340, duration: 0.55, ease: 'power3.in' })
+      .to(feitas, { x: -5, duration: 0.06, ease: 'power2.out' })
+      .to(feitas, { x: 0, duration: 0.45, ease: 'expo.out' })
+      .fromTo(ref.current, { y: 0 }, { y: 7, duration: 0.09, ease: 'power2.out' }, '<-0.06')
+      .to(ref.current, { y: 0, duration: 0.5, ease: 'expo.out' })
+    return () => { t.revert() }
+  }, [nova])
+  return (
+    <div class="barra" ref={ref} role="img" aria-label={`Barra da semana: ${anilhas.filter((a) => a.feita).length} de 7 anilhas. ${anilhas.map((a) => a.dica).join('. ')}`}>
+      {anilhas.map((a, i) => <div key={i} class={`anilha ${a.cor} ${a.feita ? 'feita' : ''}`} style={{ height: `${ALTURA[a.cor]}%` }}><b>{a.letra}</b></div>)}
+      {Array.from({ length: presilhas }, (_, i) => <div key={i} class="presilha" />)}
+    </div>
+  )
+}
+
+export const kg = (n: number) => `${String(n).replace('.', ',')} kg`
+export const relogio = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+/** Data para ler: "sexta-feira 1 de janeiro", "1 de jan." e "1 de janeiro". */
+export const longa = (d: string) => new Date(`${d}T12:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '')
+export const curta = (d: string, inteira = false) => new Date(`${d}T12:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: inteira ? 'long' : 'short' })
+export const faixa = (lo: number, hi: number, tempo: boolean): string => {
+  if (tempo && hi >= 120) return `${faixa(Math.round(lo / 60), Math.round(hi / 60), false)} min`
+  return (lo === hi ? `${hi}` : `${lo} a ${hi}`) + (tempo ? ' s' : '')
+}
+
+let som: AudioContext | null = null
+/** Só toca depois de um toque na tela, como os navegadores exigem. */
+export const ligarSom = () => { try { som ??= new AudioContext(); som.resume().catch(() => {}) } catch { /* sem áudio, o treino segue em silêncio */ } }
+export function apito() {
+  navigator.vibrate?.([120, 60, 120])
+  if (som?.state !== 'running') return
+  const o = som.createOscillator()
+  const v = som.createGain()
+  o.frequency.value = 740
+  v.gain.setValueAtTime(0.18, som.currentTime)
+  v.gain.exponentialRampToValueAtTime(0.001, som.currentTime + 0.35)
+  o.connect(v).connect(som.destination)
+  o.start()
+  o.stop(som.currentTime + 0.36)
+}
+/** Relógio que não atrasa com a tela apagada, porque compara com a hora final. */
+export function useFalta(ate: number, fim: () => void): number {
+  // Calculado na hora de desenhar: guardar em estado atrasava a troca de tela em um quadro.
+  const conta = () => (ate ? Math.max(0, Math.ceil((ate - Date.now()) / 1000)) : 0)
+  const [, tique] = useState(0)
+  const chama = useRef(fim)
+  chama.current = fim
+  useEffect(() => {
+    if (!ate) return
+    const t = setInterval(() => {
+      tique((n) => n + 1)
+      if (!conta()) { clearInterval(t); chama.current() }
+    }, 250)
+    return () => clearInterval(t)
+  }, [ate])
+  return conta()
+}

@@ -1,0 +1,97 @@
+# Awesome Shape: projeto
+
+App web instalável (PWA) de treino em português, para musculação e calistenia. Publicado no GitHub Pages, sem lojas, sem cadastro, com os dados no aparelho.
+
+## Conceito visual: a barra da semana
+
+A sequência de dias é uma barra sendo carregada. Cada dia cumprido encaixa uma anilha, e a cor diz o que foi treinado, com as cores oficiais de anilha:
+
+| Dia | Cor |
+|---|---|
+| Empurrar | vermelho |
+| Puxar | azul |
+| Pernas | amarelo |
+| Corpo todo / core | verde |
+| Descanso ativo | branca, pequena |
+
+A **presilha** é o protetor da sequência: segura as anilhas quando um dia é perdido. Sete dias fecham a barra, que vai para o suporte (histórico). Fundo claro e números enormes, porque a tela é lida de longe, em ambiente claro, entre uma série e outra. Durante o treino, a tela assume a cor do dia. Fonte: Archivo (largura variável).
+
+## Perguntas iniciais
+
+1. Objetivo: ganhar músculo, ficar mais forte, perder gordura e condicionar, saúde e constância
+2. Modalidade: musculação, calistenia ou mista
+3. Experiência e, para calistenia, teste rápido: quantas flexões e barras seguidas
+4. Dias por semana (2 a 6) e minutos por treino (15 a 75)
+5. Onde treina e equipamentos disponíveis
+6. Dores ou limitações (ombro, lombar, joelho, punho) e triagem de saúde
+7. Idade, corpo do modelo 3D (masculino ou feminino) e horário preferido
+
+Somente para maiores de 18 anos, que é a população das diretrizes usadas. Sinal de alerta na triagem (dor no peito, desmaio, gravidez, doença cardíaca) orienta procurar um profissional e libera só mobilidade leve.
+
+## Evidência e regra no app
+
+| Evidência | Regra |
+|---|---|
+| ACSM 2026, 137 revisões (PMID 41843416): força com ≥80% de 1RM, 2-3 séries, ≥2x/semana; músculo com ≥10 séries/semana; falha, tipo de equipamento e periodização não mudam o resultado de forma consistente | Todo grupo muscular 2x/semana. Força: 3 a 6 repetições nos compostos, no início. Músculo: meta de 10+ séries, chegando aos poucos |
+| Pelland 2026, 67 estudos (PMID 41343037): mais volume ajuda com retorno decrescente; série indireta conta menos | Conta série direta como 1 e indireta como 0,5 |
+| Remmert 2026 (PMID 43155272): retorno decrescente também por sessão | Volume é distribuído entre os dias, não acumulado em um |
+| Robinson 2024 (PMID 38970765): perto da falha ajuda músculo, não faz diferença clara em força | Músculo: parar com 1-2 repetições sobrando. Força: 2-4 |
+| Singer 2024 (PMID 39205815): pequeno ganho com descanso >60 s, sem ganho claro além de 90 s | Descanso de 90 s; 2-3 min em força |
+| Kikuchi 2017 (PMID 29541130): flexão e supino com carga parecida dão ganho parecido | Calistenia e musculação são trocáveis quando a dificuldade é equivalente |
+| Dose mínima 2024 (PMID 38509414): pouco treino é melhor que nenhum | Botão "só tenho 10 minutos", que vale para a sequência |
+| Milkman 2021, 61.293 pessoas (PMID 34880497): a melhor de 54 intervenções foi recompensar quem volta após faltar | Bônus de retorno, sem mensagem de culpa |
+| Mazeas 2022 (PMID 34982715): gamificação aumenta atividade, com efeito menor depois que acaba | Recompensa ligada a cumprir o plano, nunca a treinar mais |
+
+Não há ensaio que prove a sequência diária em si. É uma escolha de produto.
+
+## Treino
+
+- **Divisão:** 2-3 dias corpo todo; 4 dias superior/inferior; 5-6 dias empurrar/puxar/pernas.
+- **Progressão com carga:** faixa dupla. Completou o topo da faixa em todas as séries, sobe a carga; ficou abaixo do mínimo duas vezes, reduz 10%.
+- **Progressão na calistenia:** escadas. Completou o topo, passa à variação mais difícil. Escadas de flexão, barra, paralelas, remada, agachamento unilateral, posterior e core (até muscle-up, pistol, L-sit e dragon flag).
+- **Liberdade:** trocar qualquer exercício por equivalentes, criar treinos próprios e buscar nos 680+ exercícios. O app mostra o volume semanal por músculo, sem bloquear.
+- **Dor:** botão no exercício que o troca e evita a região.
+
+## Sequência e recompensas
+
+- Conta o dia: treino concluído, versão de 10 minutos ou 5 minutos de mobilidade no descanso.
+- Presilha: ganha 1 por barra fechada, guarda até 2, usada sozinha.
+- Volta após quebra: bônus e recorde preservado.
+- Emblemas por dias seguidos e desafios do mês. Sem ranking.
+
+## Entenda o movimento (opcional)
+
+Método do Visualize: pergunta de previsão, execução em etapas controlada pelo dedo, músculos ativos, comparação certo/errado em 3D com o motivo e uma dica para sentir o movimento. Gerado para todos os exercícios a partir do padrão de movimento, dos músculos e dos erros.
+
+## Dados e licenças
+
+| Fonte | Uso |
+|---|---|
+| talktofit-3d-exercises (MIT; máquinas gym3d, MIT) | 682 exercícios em 3D, músculos e erros |
+| MoveKit (CC BY 4.0) | nomes em português, equipamento, padrão, dificuldade. Vídeos e textos de instrução **não** entram: a licença proíbe |
+| workout-motion-gifs (CC0) | exercícios que faltam no 3D, só GIFs sem anatomia |
+
+Créditos em tela própria.
+
+## Técnica
+
+Vite, TypeScript, Preact, three (player do TalkToFit), GSAP. Dados em armazenamento local com pedido de persistência e backup por arquivo. Service worker: app e exercícios do plano offline; os demais sob demanda (cerca de 160 KB cada). Testes: regras do gerador, progressão e sequência; Playwright em telas de Android e iPhone (Chromium e WebKit).
+
+## Limites conhecidos
+
+- Sem servidor não há notificação push. O lembrete diário será um evento recorrente para o calendário do celular.
+- Parada de mão, planche e front lever não existem em 3D nas bases; ficam fora.
+- Dados presos ao aparelho: trocar de celular exige o backup.
+- Não substitui profissional de educação física ou médico.
+
+## Segunda rodada (28/12/2026)
+
+- **Abas:** Casa, Plano, Começar, Estatística, Exercícios. O play verde do meio liga o cronômetro, que para quando a pessoa sai da tela do treino. Mais de 10 minutos sem tocar em nada não contam como treino.
+- **Tipos:** Archivo larga nos títulos, Archivo estreita nos subtítulos, Literata nos textos longos.
+- **Desafios do mês:** criados na primeira abertura do mês, a partir do plano e dos últimos 30 dias. Nunca pedem mais treinos do que o plano marca.
+- **Peso:** o ritmo sugerido é 0,5% do peso por semana para perder e 0,25% para ganhar. Metas a mais de 15% do peso atual mostram um aviso para ir por etapas.
+- **Fadiga:** estimativa. Dez séries no mesmo dia valem 100%, e metade some a cada 36 horas. Não mede sono nem dor.
+- **Força:** carga máxima estimada pela fórmula de Epley, só com séries de até 12 repetições.
+- **Emblemas:** Ferro Quente (25 dias), Forja Acesa (50), Aço Temperado (100), Lenda da Forja (365).
+- **Boneco:** cada face do corpo recebe o músculo que mais exercícios pintam ali (`scripts/mapa.mjs`).
+- **Logo:** opção C de `docs/logo/opcoes.png`, o "A" que segura uma barra no travessão. Desenho em `src/ui/Logo.tsx` e `public/icones/icone.svg`; `node scripts/icones.mjs` refaz os ícones.

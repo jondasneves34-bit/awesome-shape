@@ -1,0 +1,67 @@
+import { render } from 'preact'
+import { useEffect, useState } from 'preact/hooks'
+import { abrirDia, estado, useEstado } from './estado'
+import { guardarOffline } from './lib/offline'
+import { AQUECE, mobilidade } from './lib/plano'
+import { POSE } from './ui/Boneco'
+import { useRota } from './ui/pecas'
+import { Ajustes } from './telas/Ajustes'
+import { Entenda } from './telas/Entenda'
+import { Entrada } from './telas/Entrada'
+import { Detalhe, Exercicios } from './telas/Exercicios'
+import { Casa } from './telas/Casa'
+import { Comecar } from './telas/Comecar'
+import { EditarDia, Plano } from './telas/Plano'
+import { Estatistica } from './telas/Estatistica'
+import { Treino } from './telas/Treino'
+import './estilo.css'
+
+const ABAS: [string, string, string][] = [
+  ['/', 'Casa', 'M4 11l8-7 8 7M6 10v10h12V10'],
+  ['/plano', 'Plano', 'M4 6h16M4 12h16M4 18h10'],
+  ['/comecar', 'Começar', 'M8 5.2v13.6L19 12z'],
+  ['/estatistica', 'Estatística', 'M5 21V12M12 21V4M19 21V9'],
+  ['/exercicios', 'Exercícios', 'M12 4.5a2 2 0 1 0 0 .01M12 8v7M5 9l7 1 7-1M12 15l-4 6M12 15l4 6'],
+]
+
+function App() {
+  const e = useEstado()
+  const rota = useRota()
+  const [usadas, conta] = useState(abrirDia)
+  const [, vira] = useState(0)
+  // O app pode ficar aberto de um dia para o outro.
+  useEffect(() => {
+    const o = () => { if (document.visibilityState === 'visible') { const n = abrirDia(); if (n) conta(n); vira((x) => x + 1) } }
+    document.addEventListener('visibilitychange', o)
+    return () => document.removeEventListener('visibilitychange', o)
+  }, [])
+
+  useEffect(() => {
+    if (!e.perfil) return
+    const ids = [...e.plano, ...e.meus, ...Object.values(e.agenda), { itens: [{ ex: POSE }] }, mobilidade(0), mobilidade(1), mobilidade(2)].flatMap((d) => d.itens.map((i) => i.ex))
+    const t = setTimeout(() => void guardarOffline([...ids, ...e.plano.flatMap((d) => AQUECE[d.cor])], e.perfil!.sexo), 4000)
+    return () => clearTimeout(t)
+  }, [e.plano, e.meus, e.agenda, e.perfil?.sexo])
+
+  const [, base, id, sub] = rota.split('/')
+  if (!e.perfil || base === 'perguntas') return <Entrada />
+  if (base === 'treino') return <Treino />
+  if (base === 'ex' && sub === 'entenda') return <Entenda key={id} id={id} />
+  const aba = base === 'ex' ? '/exercicios' : base === 'meus' ? '/plano' : base === 'ajustes' ? '/estatistica' : `/${base}`
+  return (<>
+    {base === 'plano' && id ? <EditarDia lista="plano" i={Number(id)} /> : base === 'meus' ? <EditarDia lista="meus" i={Number(id)} />
+      : base === 'plano' ? <Plano /> : base === 'exercicios' ? <Exercicios /> : base === 'ex' ? <Detalhe key={id} id={id} />
+      : base === 'estatistica' ? <Estatistica /> : base === 'ajustes' ? <Ajustes /> : base === 'comecar' ? <Comecar /> : <Casa usadas={usadas} />}
+    <nav class="abas" aria-label="Principal">{ABAS.map(([r, n, d]) => <a key={r} href={`#${r}`} class={r === '/comecar' ? 'centro' : undefined} aria-current={aba === r ? 'page' : undefined}><span class="icone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg></span>{n}</a>)}</nav>
+  </>)
+}
+
+// O app sempre abre pelo topo, onde ficam o nome e o dia.
+history.scrollRestoration = 'manual'
+render(<App />, document.getElementById('app')!)
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker
+  // Na primeira visita não há versão antiga para trocar.
+  if (sw.controller) sw.addEventListener('controllerchange', () => { if (!estado().ativa) location.reload() })
+  void sw.register(`${import.meta.env.BASE_URL}sw.js`)
+}

@@ -1,0 +1,208 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import gsap from 'gsap'
+import { concluir, contar, desde, estado, mudar, mudarAtiva, pausar, registrarDor, retomar, treinado, useEstado, type Fim } from '../estado'
+import { comCarga, DORES, ex, incomoda, porTempo, type Dor } from '../lib/base'
+import { equivalentes, prescrever, type Cor, type Item } from '../lib/plano'
+import { passo, type Serie } from '../lib/progresso'
+import { dataDe } from '../lib/sequencia'
+import { Corpo } from '../ui/Corpo'
+import { Confete } from '../ui/Confete'
+import { apito, Barra, calmo, faixa, Folha, ir, kg, ligarSom, Passo, relogio, useFalta } from '../ui/pecas'
+import { anilhasDe } from './Casa'
+
+/** Músculo em destaque sobre cada fundo. */
+const DESTAQUE: Record<Cor, string> = { vermelha: '#ffd21f', azul: '#ffd21f', amarela: '#c81e1e', verde: '#ffd21f', branca: '#1c5fc4' }
+
+export function Treino() {
+  const e = useEstado()
+  const [fim, mudaFim] = useState<Fim | null>(null)
+  // Mantém a tela acesa durante o treino.
+  useEffect(() => {
+    let trava: WakeLockSentinel | undefined
+    const pede = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((t) => (trava = t), () => {}) }
+    pede()
+    document.addEventListener('visibilitychange', pede)
+    return () => { document.removeEventListener('visibilitychange', pede); void trava?.release() }
+  }, [])
+  // Fora desta tela o cronômetro para.
+  useLayoutEffect(() => { retomar(); return () => { if (estado().ativa) pausar() } }, [])
+  if (fim) return <Final fim={fim} />
+  if (!e.ativa) { ir('/'); return null }
+  const acabar = () => { const f = concluir(); if (f) mudaFim(f); else ir('/') }
+  if (e.ativa.aquece.length) return <Aquecer lista={e.ativa.aquece} cor={e.ativa.dia.cor} />
+  return <Series acabar={acabar} />
+}
+
+/** Tempo de treino desde o play. */
+function Tempo() {
+  const { ativa } = useEstado()
+  const [, bate] = useState(0)
+  useEffect(() => { const t = setInterval(() => bate((n) => n + 1), 1000); return () => clearInterval(t) }, [])
+  const s = ativa ? treinado(ativa) + desde(ativa) : 0
+  return <b class="tempo" role="timer" aria-label="Tempo de treino">{relogio(s)}</b>
+}
+
+/** Contagem de tempo com pausa. Avisa com som e vibração no fim. */
+function Cronometro({ seg, rotulo, fim }: { seg: number; rotulo: string; fim: (feitos: number) => void }) {
+  const [ate, mudaAte] = useState(0)
+  const [resta, mudaResta] = useState(seg)
+  const falta = useFalta(ate, () => { apito(); fim(seg) })
+  const agora = ate ? falta : resta
+  return (<>
+    <p class="numero" role="timer" aria-label={`${agora} segundos`}>{relogio(agora)}</p>
+    <button class="principal" onClick={() => { ligarSom(); if (ate) { mudaResta(falta); mudaAte(0) } else mudaAte(Date.now() + resta * 1000) }}>{ate ? 'Pausar' : resta < seg ? 'Continuar' : rotulo}</button>
+    {(ate > 0 || resta < seg) && <button class="secundario" onClick={() => fim(seg - agora)}>Parar em {faixa(seg - agora, seg - agora, true)}</button>}
+  </>)
+}
+
+function Aquecer({ lista, cor }: { lista: string[]; cor: Cor }) {
+  const { perfil } = useEstado()
+  const e = ex(lista[0])
+  const segue = () => mudarAtiva((a) => ({ aquece: a.aquece.slice(1), antes: a.antes + desde(a), marca: Date.now() }))
+  return (
+    <main class={`treino ${cor}`}>
+      <header><button class="topo" onClick={() => ir('/')}>Sair</button><span><Tempo />Aquecimento</span><button class="topo" onClick={() => mudarAtiva((a) => ({ aquece: [], antes: a.antes + desde(a), marca: Date.now() }))}>Pular</button></header>
+      <Corpo e={e} sexo={perfil!.sexo} destaque={DESTAQUE[cor]} />
+      <section class="painel"><h1>{e.n}</h1><Cronometro key={e.id} seg={30} rotulo="Começar 30 segundos" fim={segue} /><p class="miudo">Depois, faça uma ou duas séries leves do primeiro exercício antes de contar.</p></section>
+    </main>
+  )
+}
+
+function Series({ acabar }: { acabar: () => void }) {
+  const est = useEstado()
+  const a = est.ativa!
+  const p = est.perfil!
+  const item = a.dia.itens[a.i]
+  const e = ex(item.ex)
+  const feitas = a.feitas[a.i]
+  const livre = a.tipo === 'mobilidade'
+  const tempo = livre || porTempo(e)
+  const carga = !livre && comCarga(e)
+  const guardada = est.cargas[item.ex]?.kg ?? 0
+  const ultima = feitas[feitas.length - 1]
+  const antes = [...est.log].reverse().flatMap((s) => s.ex).find((x) => x.id === item.ex)?.s
+  const [reps, mudaReps] = useState(item.lo)
+  const [peso, mudaPeso] = useState(guardada)
+  const [folha, mudaFolha] = useState<'' | 'trocar' | 'dor' | 'sair'>('')
+  const falta = useFalta(a.descansoAte, () => { apito(); mudarAtiva(() => ({ descansoAte: 0 })) })
+  const ref = useRef<HTMLElement>(null)
+
+  // Antes de pintar: depois disso, apagaria o que a pessoa já digitou.
+  useLayoutEffect(() => {
+    mudaReps(ultima?.[0] ?? Math.min(item.hi, Math.max(item.lo, antes?.[0]?.[0] ?? item.lo)))
+    mudaPeso(ultima?.[1] ?? guardada)
+  }, [item.ex, a.i])
+  // Também antes de pintar, senão o painel pisca.
+  useLayoutEffect(() => {
+    if (!calmo()) gsap.from('.treino .painel > *', { y: 18, autoAlpha: 0, duration: 0.3, stagger: 0.04, ease: 'expo.out', clearProps: 'all' })
+  }, [a.i, a.descansoAte > 0])
+
+  const ultimo = a.i === a.dia.itens.length - 1
+  const vaPara = (i: number) => (i < a.dia.itens.length ? mudarAtiva((x) => ({ ...contar(x), i, descansoAte: 0 })) : acabar())
+  const anotar = (r: number) => {
+    ligarSom()
+    const serie: Serie = [r, carga ? peso : 0]
+    const novas = [...feitas, serie]
+    const completo = novas.length >= item.s
+    if (completo && ultimo) {
+      mudarAtiva((x) => ({ ...contar(x), feitas: x.feitas.map((f, k) => (k === x.i ? novas : f)) }))
+      return acabar()
+    }
+    mudarAtiva((x) => ({ ...contar(x), feitas: x.feitas.map((f, k) => (k === x.i ? novas : f)), i: completo ? x.i + 1 : x.i, descansoAte: item.r ? Date.now() + item.r * 1000 : 0 }))
+  }
+  const trocar = (id: string) => {
+    const novo: Item = { ...prescrever(ex(id), p, item.r > 60), s: item.s }
+    mudarAtiva((x) => ({ dia: { ...x.dia, itens: x.dia.itens.map((o, k) => (k === x.i ? novo : o)) }, feitas: x.feitas.map((f, k) => (k === x.i ? [] : f)) }))
+    mudaFolha('')
+  }
+  const doi = (d: Dor) => {
+    registrarDor(d)
+    mudarAtiva((x) => {
+      // Troca o que falta e incomoda; o que já foi feito fica registrado.
+      const itens = x.dia.itens.map((o, k) => {
+        if (k < x.i || !incomoda(ex(o.ex), [d])) return o
+        const outro = equivalentes(o.ex, { ...p, dores: [...p.dores, d] }).find((c) => !x.dia.itens.some((y) => y.ex === c.id))
+        return outro ? { ...prescrever(outro, p, o.r > 60), s: o.s } : null
+      })
+      const fica = itens.map((o, k) => [o, x.feitas[k], x.gasto[k]] as const).filter(([o]) => o)
+      return { dia: { ...x.dia, itens: fica.map(([o]) => o!) }, gasto: fica.map(([, , t]) => t), feitas: fica.map(([, f], k) => (k >= x.i && itens[k]?.ex !== x.dia.itens[k]?.ex ? [] : f)), i: Math.min(x.i, Math.max(0, fica.length - 1)), descansoAte: 0 }
+    })
+    mudaFolha('')
+  }
+
+  const cor = a.dia.cor
+  return (
+    <main class={`treino ${cor}`} ref={ref}>
+      <header><button class="topo" onClick={() => mudaFolha('sair')}>Sair</button><span><Tempo />{a.i + 1} de {a.dia.itens.length}</span><a class="topo" href={`#/ex/${item.ex}/entenda`}>Entenda</a></header>
+      <Corpo e={e} sexo={p.sexo} destaque={DESTAQUE[cor]} />
+      {falta > 0 ? (
+        <section class="painel descanso">
+          <p>Descanse. {feitas.length ? `Próxima: série ${feitas.length + 1} de ${item.s}` : `A seguir: ${e.n}`}</p>
+          <p class="numero" role="timer" aria-label={`Descanso, ${falta} segundos`}>{relogio(falta)}</p>
+          <div class="dupla"><button class="secundario" onClick={() => mudarAtiva((x) => ({ descansoAte: x.descansoAte + 15000 }))}>Mais 15 s</button><button class="principal" onClick={() => mudarAtiva(() => ({ descansoAte: 0 }))}>Já descansei</button></div>
+        </section>
+      ) : (
+        <section class="painel">
+          <h1>{e.n}</h1>
+          <p class="meta">{livre ? 'Vá até uma tensão leve, sem dor.' : <>Série {Math.min(feitas.length + 1, item.s)} de {item.s}, {faixa(item.lo, item.hi, tempo)}{!tempo && ' repetições'}{e.u ? ' de cada lado' : ''}.{antes?.length ? ` Da última vez: ${antes.map((s) => (s[1] ? `${s[0]} × ${kg(s[1])}` : s[0])).join(', ')}.` : ''}</>}</p>
+          {tempo ? <Cronometro key={`${a.i}-${feitas.length}`} seg={item.hi} rotulo={`Começar ${item.hi >= 120 ? `${Math.round(item.hi / 60)} minutos` : `${item.hi} segundos`}`} fim={anotar} /> : (<>
+            <div class={carga ? 'campos dois' : 'campos'}>
+              <Passo rotulo="repetições" valor={reps} muda={mudaReps} max={200} />
+              {carga && <Passo rotulo="quilos" valor={peso} muda={mudaPeso} passo={passo(item.ex)} />}
+            </div>
+            <p class="miudo">{carga && !peso ? `Primeira vez? Escolha um peso em que sobrariam ${item.rir} repetições.` : `Pare quando ainda der para fazer mais ${item.rir}.`}</p>
+            <button class="principal" disabled={!reps} onClick={() => anotar(reps)}>Concluir série</button>
+          </>)}
+          <div class="tripla">
+            <button class="link" onClick={() => mudaFolha('trocar')}>Trocar</button>
+            <button class="link" onClick={() => mudaFolha('dor')}>Está doendo</button>
+            <button class="link" onClick={() => vaPara(a.i + 1)}>{ultimo ? 'Encerrar' : 'Pular'}</button>
+          </div>
+        </section>
+      )}
+      <Folha aberta={folha === 'trocar'} fechar={() => mudaFolha('')} titulo="Trocar por um parecido">
+        <ul class="linhas">{equivalentes(item.ex, p).map((o) => <li key={o.id}><button class="linha" onClick={() => trocar(o.id)}>{o.n}</button></li>)}</ul>
+        {!equivalentes(item.ex, p).length && <p>Nenhum parecido com o seu equipamento. Você pode pular este exercício.</p>}
+      </Folha>
+      <Folha aberta={folha === 'dor'} fechar={() => mudaFolha('')} titulo="Onde dói?">
+        <p>Pare este exercício. O app troca os que faltam e passa a evitar a região no seu plano.</p>
+        <div class="opcoes duas">{(Object.keys(DORES) as Dor[]).map((d) => <button key={d} onClick={() => doi(d)}><b>{DORES[d]}</b></button>)}</div>
+        <p class="alerta">Dor no peito, falta de ar fora do comum ou tontura: pare agora e procure atendimento. No Brasil, o SAMU atende pelo 192.</p>
+      </Folha>
+      <Folha aberta={folha === 'sair'} fechar={() => mudaFolha('')} titulo="Parar por aqui?">
+        <div class="pilha">
+          <button class="principal" onClick={() => { mudaFolha(''); ir('/') }}>Pausar e voltar depois</button>
+          {a.feitas.some((s) => s.length) && <button class="secundario" onClick={acabar}>Encerrar e contar o dia</button>}
+          <button class="link" onClick={() => { mudar(() => ({ ativa: null })); ir('/') }}>Descartar este treino</button>
+        </div>
+      </Folha>
+    </main>
+  )
+}
+
+function Final({ fim }: { fim: Fim }) {
+  const e = useEstado()
+  const { premio, mudancas, sessao, novas } = fim
+  const series = sessao.ex.reduce((t, x) => t + x.s.length, 0)
+  const texto = (m: Fim['mudancas'][number]) => {
+    const n = ex(m.ex).n
+    if (m.acao === 'avanca') return <><b>{ex(m.novo.ex).n}</b> entra no lugar de {n}. Você passou de nível.</>
+    if (m.acao === 'recua') return <><b>{ex(m.novo.ex).n}</b> entra no lugar de {n}, para firmar a base.</>
+    if (m.kg) return <><b>{n}</b> {m.acao === 'sobe' ? 'sobe' : 'desce'} para {kg(m.kg)} na próxima.</>
+    return <><b>{n}</b> passa para {faixa(m.novo.lo, m.novo.hi, porTempo(ex(m.ex)))}{porTempo(ex(m.ex)) ? '' : ' repetições'}.</>
+  }
+  return (
+    <main class="final">
+      <h1><span class="conta"><strong>{premio.sequencia}</strong> {premio.sequencia === 1 ? 'dia' : 'dias'}</span> <span>{premio.fechouBarra ? 'Barra fechada!' : premio.voltou ? 'Que bom ter você de volta.' : premio.sequencia === 1 ? 'A barra começou.' : 'Sequência em pé.'}</span></h1>
+      <Barra anilhas={anilhasDe(e, dataDe())} presilhas={e.presilhas} nova={premio.primeiraDoDia} />
+      <section class="dia">
+        <p class="grande">{sessao.nome}: {series} {series === 1 ? 'série' : 'séries'} em {sessao.min} min.</p>
+        {(premio.fechouBarra || premio.voltou) && <p>Você ganhou uma presilha. Ela segura a barra se um dia escapar.</p>}
+        {mudancas.length > 0 && <ul class="linhas mudancas">{mudancas.map((m) => <li key={m.ex}><span>{texto(m)}</span></li>)}</ul>}
+        {novas.length > 0 && <Confete />}
+        {novas.map((n) => <p key={n} class="faixa-aviso">Novo emblema: <b>{n}</b>. Está na sua Estatística.</p>)}
+        <button class="principal" onClick={() => ir('/')}>Pronto</button>
+      </section>
+    </main>
+  )
+}

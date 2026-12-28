@@ -1,0 +1,12 @@
+# Créditos
+
+| Origem | Uso no app | Licença |
+|---|---|---|
+| [TalkToFit 3D Exercises](https://github.com/cihataykas/talktofit-3d-exercises), © 2026 Mustafa Cihat Aykaş | Corpo 3D, movimentos, músculos, erros e o código em `src/player` | MIT (`public/data/LICENSE.txt`) |
+| [gym3d](https://github.com/devteamdrew/gym3d) | Modelos de máquinas | MIT (`public/data/equipment/gym3d-LICENSE.txt`) |
+| [MoveKit](https://movekit.com) | Exercise data by MoveKit (https://movekit.com), CC BY 4.0. Nomes, descrições, nível e equipamento, adaptados. Vídeos, imagens e textos de treino do MoveKit não são usados | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [workout-motion-gifs](https://github.com/RomashkaHEHE/workout-motion-gifs) | Quatro animações | CC0 |
+| [Archivo](https://github.com/Omnibus-Type/Archivo) | Fonte | OFL 1.1 (`public/licencas/Archivo-OFL.txt`) |
+| [Literata](https://github.com/googlefonts/literata) | Fonte dos textos longos | OFL 1.1 (`public/licencas/Literata-OFL.txt`) |
+| [GSAP](https://gsap.com) | Animações da interface | [Licença padrão, sem custo](https://gsap.com/standard-license) |
+| [three.js](https://threejs.org), [Preact](https://preactjs.com) | 3D e interface | MIT |
