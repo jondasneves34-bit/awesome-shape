@@ -16,6 +16,10 @@ jobs:
   montar:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Endereço e chave pública do Supabase: vão no app, não são segredo. Quem protege os dados são as regras do banco.
+    env:
+      VITE_SUPABASE_URL: https://bctfwkoyvuponqzvzvfe.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_mrxejrjQR2oiov7KyfGasw_VUaoBPRi
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

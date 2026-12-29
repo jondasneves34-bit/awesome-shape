@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import gsap from 'gsap'
 import { criarPlano, estado } from '../estado'
 import { DORES, EQUIPAMENTOS, ex, type Dor } from '../lib/base'
@@ -42,7 +42,8 @@ export function Entrada() {
     'inicio', 'objetivo', 'modo', 'nivel', ...(p.modo === 'musculacao' ? [] : ['teste']), 'dias', 'minutos', 'lugar', 'dores', 'saude', 'corpo', 'plano',
   ]
   const passo = passos[n]
-  useEffect(() => {
+  // Antes de pintar: depois, o foco no título derrubava um número que já estava sendo digitado.
+  useLayoutEffect(() => {
     scrollTo(0, 0)
     topo.current?.focus({ preventScroll: true })
     if (!calmo()) gsap.from('.entrada .conteudo', { x: 36, autoAlpha: 0, duration: 0.35, ease: 'expo.out', clearProps: 'all' })

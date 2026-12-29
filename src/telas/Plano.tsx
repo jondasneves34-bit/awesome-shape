@@ -1,3 +1,4 @@
+import { ligado } from '../lib/amigos'
 import { useMemo, useState } from 'preact/hooks'
 import { comecar, mudar, useEstado } from '../estado'
 import { previstos, regioes, semana, sugerir, type Previsto } from '../lib/agenda'
@@ -5,6 +6,7 @@ import { ex, MUSCULOS, porTempo } from '../lib/base'
 import { AQUECE, equivalentes, minutosDe, minutosDia, prescrever, type Cor, type Dia } from '../lib/plano'
 import { dataDe } from '../lib/sequencia'
 import { faixa, Folha, ir, longa, Passo } from '../ui/pecas'
+import { Enviar } from './Amigos'
 import { Busca } from './Exercicios'
 
 type Lista = 'plano' | 'meus'
@@ -96,6 +98,7 @@ export function EditarDia({ lista, i }: { lista: Lista; i: number }) {
   const [aberto, abre] = useState<number | null>(null)
   const [trocando, troca] = useState(false)
   const [somando, soma] = useState(false)
+  const [enviando, envia] = useState(false)
   const d = e[lista][i]
   if (!d) return <main><h1>Treino não encontrado</h1><a href="#/plano">Voltar ao plano</a></main>
   const salva = (x: Partial<Dia>) => mudar((s) => ({ [lista]: s[lista].map((o, k) => (k === i ? { ...o, ...x } : o)) }))
@@ -114,8 +117,10 @@ export function EditarDia({ lista, i }: { lista: Lista; i: number }) {
       <ul class="linhas">{d.itens.map((o, k) => { const x = ex(o.ex); return <li key={o.ex}><button class="linha" onClick={() => abre(k)}><span>{x.n}</span><em>{o.s} × {faixa(o.lo, o.hi, porTempo(x))}</em></button></li> })}</ul>
       <button class="secundario" onClick={() => soma(true)}>Acrescentar exercício</button>
       {d.itens.length > 0 && <button class="principal" onClick={() => { comecar(d, lista === 'plano' ? 'treino' : 'livre', { lista, i }, AQUECE[d.cor]); ir('/treino') }}>Começar este treino</button>}
+      {ligado && d.itens.length > 0 && <button class="link" onClick={() => envia(true)}>Enviar a um amigo</button>}
       {lista === 'meus' && <button class="link" onClick={() => { if (confirm(`Apagar "${d.nome}"?`)) { ir('/plano'); mudar((s) => ({ meus: s.meus.filter((_, k) => k !== i) })) } }}>Apagar treino</button>}
 
+      <Enviar dia={d} aberta={enviando} fechar={() => envia(false)} />
       <Folha aberta={!!item} fechar={fechar} titulo={item ? ex(item.ex).n : ''}>
         {item && (trocando
           ? <ul class="linhas">{equivalentes(item.ex, e.perfil!).filter((o) => !d.itens.some((y) => y.ex === o.id)).map((o) => <li key={o.id}><button class="linha" onClick={() => { salva({ itens: d.itens.map((y, k) => (k === aberto ? { ...prescrever(o, e.perfil!, item.r > 60), s: item.s } : y)) }); fechar() }}>{o.n}</button></li>)}</ul>

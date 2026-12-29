@@ -1,11 +1,13 @@
 import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { abrirDia, estado, useEstado } from './estado'
+import { ligado, publicar } from './lib/amigos'
 import { guardarOffline } from './lib/offline'
 import { AQUECE, mobilidade } from './lib/plano'
 import { POSE } from './ui/Boneco'
 import { useRota } from './ui/pecas'
 import { Ajustes } from './telas/Ajustes'
+import { Amigos } from './telas/Amigos'
 import { Entenda } from './telas/Entenda'
 import { Entrada } from './telas/Entrada'
 import { Detalhe, Exercicios } from './telas/Exercicios'
@@ -49,15 +51,18 @@ function App() {
     document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]').forEach((m, i) => { m.content = (e.tema === 'auto' ? i === 1 : e.tema === 'escuro') ? '#0e1115' : '#f3f4f6' })
   }, [e.tema])
 
+  // Mantém em dia a sequência que os amigos veem. Quem não criou conta não envia nada.
+  useEffect(() => void publicar(e).catch(() => {}), [e.log, e.seguros, e.presilhas, e.recorde])
+
   const [, base, id, sub] = rota.split('/')
   if (!e.perfil || base === 'perguntas') return <Entrada />
   if (base === 'treino') return <Treino />
   if (base === 'ex' && sub === 'entenda') return <Entenda key={id} id={id} />
-  const aba = base === 'ex' ? '/exercicios' : base === 'meus' ? '/plano' : base === 'ajustes' ? '/estatistica' : `/${base}`
+  const aba = base === 'ex' ? '/exercicios' : base === 'meus' ? '/plano' : base === 'ajustes' ? '/estatistica' : base === 'amigos' ? '/' : `/${base}`
   return (<>
     {base === 'plano' && id ? <EditarDia lista="plano" i={Number(id)} /> : base === 'meus' ? <EditarDia lista="meus" i={Number(id)} />
       : base === 'plano' ? <Plano /> : base === 'exercicios' ? <Exercicios /> : base === 'ex' ? <Detalhe key={id} id={id} />
-      : base === 'estatistica' ? <Estatistica /> : base === 'ajustes' ? <Ajustes /> : base === 'comecar' ? <Comecar /> : <Casa usadas={usadas} />}
+      : base === 'estatistica' ? <Estatistica /> : base === 'ajustes' ? <Ajustes /> : base === 'amigos' && ligado ? <Amigos key={id} convite={id} /> : base === 'comecar' ? <Comecar /> : <Casa usadas={usadas} />}
     <nav class="abas" aria-label="Principal">{ABAS.map(([r, n, d]) => <a key={r} href={`#${r}`} class={r === '/comecar' ? 'centro' : undefined} aria-current={aba === r ? 'page' : undefined}><span class="icone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg></span>{n}</a>)}</nav>
   </>)
 }

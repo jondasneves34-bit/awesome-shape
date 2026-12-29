@@ -1,6 +1,6 @@
 # Awesome Shape: projeto
 
-App web instalável (PWA) de treino em português, para musculação e calistenia. Publicado no GitHub Pages, sem lojas, sem cadastro, com os dados no aparelho.
+App web instalável (PWA) de treino em português, para musculação e calistenia. Publicado na Vercel (e no GitHub Pages, endereço antigo), sem lojas, sem cadastro obrigatório, com os dados no aparelho.
 
 ## Conceito visual: a barra da semana
 
@@ -97,3 +97,11 @@ Vite, TypeScript, Preact, three (player do TalkToFit), GSAP. Dados em armazename
 - **Aparência:** automática (segue o celular), clara ou escura, em Ajustes. A Apple recomenda só seguir o sistema (`dark-mode.md › Best practices`); a escolha fixa é pedido de quem usa, e a automática é o padrão. Cores com `light-dark()` em `src/estilo.css`: `--vermelha`, `--azul` e `--verde` são fundos com texto branco, e as versões `-traco` são para texto e linhas.
 - **Revisão de design:** feita com [apple-design-skill](https://github.com/dickwu/apple-design-skill). A barra de abas flutua e o play fica dentro dela, para não cobrir o conteúdo; escolhas entre opções usam controle segmentado; contornos grossos viraram preenchimento.
 - **Logo:** opção C de `docs/logo/opcoes.png`, o "A" que segura uma barra no travessão. Desenho em `src/ui/Logo.tsx` e `public/icones/icone.svg`; `node scripts/icones.mjs` refaz os ícones.
+
+## Amigos (Supabase)
+
+- Opcional. A conta é anônima (sem e-mail nem senha) e vive no navegador: quem limpa os dados ou troca de celular cria outra.
+- Vão ao servidor: apelido, sequência, recorde, até quando a sequência vale, dia do último treino e os treinos enviados. Peso, dores, saúde, cargas e histórico não vão.
+- As regras de acesso ficam no banco (`supabase/migrations`): só amigos aceitos se veem, e quem recebe um pedido vê quem pediu.
+- O app fala com o servidor por `src/lib/amigos.ts`. Sem `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` no build, a parte de amigos some e o resto segue igual.
+- O plano grátis do Supabase pausa o projeto depois de uma semana sem uso.

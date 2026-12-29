@@ -170,3 +170,8 @@ button.dia-verde:active, a.dia-verde:active, button.dia-cinza:active { opacity: 
 @media (max-width: 350px) { .abas a { font-size: 0.7rem; } .seletor { font-size: 0.92rem; } .vaso .fogo { width: 32px; } .placar strong { font-size: 4.2rem; } h1 { font-size: 1.6rem; } .campos.dois { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } .abas .centro .icone::after, .play::before, .play::after { display: none; } }
 @media (prefers-reduced-transparency: reduce) { .abas { background: var(--cartao); backdrop-filter: none; } }
+
+.amigo { justify-content: flex-start; padding: 8px 0; text-align: left; } .amigo svg { flex: none; } .amigo b { display: block; } .amigo span { color: var(--texto); font-weight: 500; overflow-wrap: anywhere; } .amigo b { color: var(--tinta); font-weight: 750; }
+.amigos p { overflow-wrap: anywhere; } .amigos .linhas li > span { white-space: normal; } .codigo { font-family: inherit; color: var(--tinta); font-size: 1.9rem; font-weight: 850; letter-spacing: 0.04em; user-select: all; } .amigos h2 { overflow-wrap: anywhere; } .amigos .dupla { align-items: stretch; } .amigos .dupla > * { margin-top: 0; min-height: 52px; }
+/* A animação de entrada desliza de fora: sem isto, a tela estreita ganha rolagem lateral por um instante. */
+.entenda { overflow-x: clip; }

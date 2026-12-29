@@ -1,6 +1,6 @@
 # Awesome Shape
 
-Treino de musculação e calistenia no celular: plano montado a partir de algumas perguntas, treino guiado com demonstração em 3D, e uma barra que ganha uma anilha a cada dia cumprido. Funciona sem internet e guarda os dados só no aparelho.
+Treino de musculação e calistenia no celular: plano montado a partir de algumas perguntas, treino guiado com demonstração em 3D, e uma barra que ganha uma anilha a cada dia cumprido. Funciona sem internet e guarda treinos, medidas e respostas de saúde só no aparelho. Quem quiser cria um perfil de amigos, sem e-mail, para ver sequências e trocar treinos.
 
 ## Rodar
 
