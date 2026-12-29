@@ -1,11 +1,12 @@
 import { render } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { abrirDia, estado, useEstado } from './estado'
 import { ligado, publicar } from './lib/amigos'
 import { guardarOffline } from './lib/offline'
 import { AQUECE, mobilidade } from './lib/plano'
 import { POSE } from './ui/Boneco'
 import { useRota } from './ui/pecas'
+import { Vitruviano } from './ui/Vitruviano'
 import { Alvo, Lente, Vidro } from './vidro/Vidro'
 import { Ajustes } from './telas/Ajustes'
 import { Amigos } from './telas/Amigos'
@@ -28,7 +29,7 @@ const ABAS: [string, string, string][] = [
   ['/plano', 'Plano', 'M4 6h16M4 12h16M4 18h10'],
   ['/comecar', 'Começar', 'M8 5.2v13.6L19 12z'],
   ['/estatistica', 'Estatística', 'M5 21V12M12 21V4M19 21V9'],
-  ['/exercicios', 'Exercícios', 'M12 4.5a2 2 0 1 0 0 .01M12 8v7M5 9l7 1 7-1M12 15l-4 6M12 15l4 6'],
+  ['/exercicios', 'Exercícios', ''],
 ]
 
 function App() {
@@ -62,10 +63,17 @@ function App() {
   useEffect(() => void publicar(e).catch(() => {}), [e.log, e.seguros, e.presilhas, e.recorde, e.comparar])
 
   const [, base, id, sub] = rota.split('/')
+  const antes = useRef(-1)
   if (!e.perfil || base === 'perguntas') return <Entrada />
   if (base === 'treino') return <Treino />
   if (base === 'ex' && sub === 'entenda') return <Entenda key={id} id={id} />
   const aba = base === 'ex' ? '/exercicios' : base === 'meus' ? '/plano' : ['ajustes', 'historico', 'fotos', 'compartilhar'].includes(base) ? '/estatistica' : ['amigos', 'importar'].includes(base) ? '/' : `/${base}`
+  // A tela nova entra do lado da aba tocada. Antes de desenhar, para o primeiro quadro já sair certo.
+  const lugar = ABAS.findIndex(([r]) => r === aba)
+  if (lugar !== antes.current) {
+    document.documentElement.style.setProperty('--lado', antes.current < 0 ? '0' : String(Math.sign(lugar - antes.current)))
+    antes.current = lugar
+  }
   return (<>
     {base === 'plano' && id ? <EditarDia lista="plano" i={Number(id)} /> : base === 'meus' ? <EditarDia lista="meus" i={Number(id)} />
       : base === 'plano' ? <Plano /> : base === 'exercicios' ? <Exercicios /> : base === 'ex' ? <Detalhe key={id} id={id} />
@@ -74,7 +82,7 @@ function App() {
       <Vidro barra />
       <Lente barra valor={aba} />
       {ABAS.map(([r, n, d]) => <a key={r} href={`#${r}`} class={r === '/comecar' ? 'centro' : undefined} aria-label={n} aria-current={aba === r ? 'page' : undefined}>
-        <Alvo marcado={aba === r}><span class="icone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d={d} /></svg></span><span>{n}</span></Alvo>
+        <Alvo marcado={aba === r}><span class="icone">{d ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d={d} /></svg> : <Vitruviano key={e.perfil!.sexo} sexo={e.perfil!.sexo} />}</span><span>{n}</span></Alvo>
       </a>)}
     </nav>
   </>)

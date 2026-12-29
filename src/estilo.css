@@ -54,12 +54,14 @@ main > * + p, main > p + p, .painel .dupla + p { margin-top: 10px; } .busca { ma
 .miolo, .miolo > * { position: relative; } .marcado { border-radius: inherit; } .miolo > .marcado { position: absolute; inset: 0; } [data-glass-moving] .marcado { opacity: 0; }
 .abas .miolo { display: grid; justify-items: center; align-content: end; gap: 2px; min-height: 58px; padding: 6px 0; border-radius: 22px; }
 .abas a { flex: 1 1 0; min-width: 0; border-radius: 22px; font-size: 0.75rem; font-stretch: 84%; font-weight: 650; text-decoration: none; color: var(--texto); }
-.abas svg { width: 26px; height: 26px; }
+.abas svg { width: 26px; height: 26px; } .abas .vitruviano { width: 36px; height: 36px; margin: -7px 0 -3px; }
 .abas [aria-current] { color: var(--tinta); font-weight: 850; } .abas .marcado { background: light-dark(oklch(0.2 0.012 257 / 0.1), oklch(1 0 0 / 0.16)); } .abas [aria-current] svg { stroke-width: 3.2; }
 .icone { display: grid; place-items: center; position: relative; }
 .abas .centro .icone { width: 38px; height: 38px; margin-top: -6px; border-radius: 50%; background: var(--verde); color: #fff; } .abas .centro svg { fill: #fff; stroke-width: 2; stroke-linejoin: round; width: 21px; height: 21px; }
 .abas .centro .icone::after, .play::before, .play::after { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: 50%; background: var(--verde); animation: pulso 2s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
 .abas .centro[aria-current] .icone::after { animation: none; opacity: 0; } .abas .centro .icone { isolation: isolate; }
+/* Só opacidade e posição, que a placa de vídeo anima sozinha mesmo com o processador ocupado. */
+#app > main { animation: tela 0.3s cubic-bezier(0.22, 1, 0.36, 1); } @keyframes tela { from { opacity: 0; transform: translate3d(calc(var(--lado, 0) * 28px), 0, 0); } }
 @keyframes pulso { from { transform: scale(0.9); opacity: 0.55; } 80%, to { transform: scale(1.38); opacity: 0; } }
 .comecar { display: grid; justify-items: center; text-align: center; } .comecar h1 { margin-top: 10px; } .comecar .opcoes { width: 100%; text-align: left; margin-top: 26px; } .toque { font-weight: 650; color: var(--texto); }
 .play { position: relative; isolation: isolate; display: grid; place-items: center; width: 168px; height: 168px; margin: 44px 0 36px; border-radius: 50%; background: var(--verde); color: #fff; } .play:not([data-glass-ready]):active { scale: 0.95; } .play::after { animation-delay: 1s; } .play svg { width: 84px; height: 84px; fill: currentColor; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }

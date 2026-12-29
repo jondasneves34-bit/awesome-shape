@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ExercisePlayer } from '../player'
 import { MUSCULOS, type Sexo } from '../lib/base'
 import { Vidro } from '../vidro/Vidro'
+import { aposTroca } from './pecas'
 
 /** Na mesma ordem do mapa gerado por scripts/mapa.mjs. */
 export const NOMES = Object.keys(MUSCULOS).sort()
@@ -20,6 +21,8 @@ export function Boneco({ sexo, forca, toca, cor = '#d3281f', rotulo }: { sexo: S
     let vivo = true
     void (async () => {
       try {
+        await aposTroca()
+        if (!vivo) return
         const { ExercisePlayer } = await import('../player')
         if (!vivo || !tela.current) return
         const p = new ExercisePlayer(tela.current, { data: `${import.meta.env.BASE_URL}data`, accent: cor, background: null, mapa: true, onMuscle: (n) => n && aoTocar.current?.(NOMES[n - 1]) })

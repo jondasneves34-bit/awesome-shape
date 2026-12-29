@@ -131,3 +131,8 @@ Recursos inspirados no [openGym](https://github.com/DuarteSantos8/openGym). Ele 
 - **Calendário:** `quando` no `Dia` guarda [semana, dia da semana]; semana 0 é toda semana. O ciclo começa em `inicio` e, no fim, volta à primeira semana. Treino de dia fixo não anda na fila: o perdido aparece em Começar como "Repor". Aceita semanas escritas, abas, colunas, grade de mês, datas e "Dia 1" a "Dia 30". Datas passadas valem pelo dia da semana, a partir da semana atual.
 - **O plano em uso nunca some:** vai para a modalidade dele ou para Montados por você.
 - **Limites:** letra de mão, .doc e .xls antigos, e planilha privada. A carga da ficha só entra em exercício sem carga conhecida, e dali em diante quem manda é a progressão, não a carga escrita para cada semana.
+
+## Troca de abas e ícone vitruviano (29/12/2026)
+
+- **Troca de abas:** a tela nova entra do lado da aba tocada (`--lado`, em `main.tsx`), só com opacidade e posição. O corpo 3D espera a animação acabar (`aposTroca`): montado no meio dela, congelava a tela por até meio segundo num celular lento.
+- **Ícone de Exercícios:** homem ou mulher de Vitrúvio, conforme o corpo escolhido. `src/ui/silhueta.ts` sai da malha 3D, por `node scripts/vitruviano.mjs`.

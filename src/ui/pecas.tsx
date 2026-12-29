@@ -6,6 +6,9 @@ import { Alvo, Lente, Vidro } from '../vidro/Vidro'
 
 export const calmo = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
+/** Espera a troca de tela terminar. Montar o 3D ocupa o processador e travaria a animação no meio. */
+export const aposTroca = () => new Promise<void>((ok) => { setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(() => ok(), { timeout: 400 }) : ok()), calmo() ? 0 : 650) })
+
 /** Endereço da tela atual, sem o #. */
 export function useRota(): string {
   const le = () => location.hash.slice(1) || '/'
