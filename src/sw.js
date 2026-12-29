@@ -19,6 +19,8 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.open(APP).then((c) => c.match('./')).then((r) => r ?? fetch(e.request)))
     return
   }
+  // Leitores de PDF e foto são grandes: só ficam guardados depois do primeiro uso.
+  const leitor = /\/(leitor|assets)\//.test(url.pathname)
   const midia = /\/(data|gifs)\//.test(url.pathname)
   e.respondWith((async () => {
     const cache = await caches.open(midia ? MIDIA : APP)
@@ -26,7 +28,7 @@ self.addEventListener('fetch', (e) => {
     if (guardado) return guardado
     const r = await fetch(e.request)
     // Sem espaço no aparelho, o exercício ainda abre: só não fica guardado.
-    if (midia && r.status === 200) e.waitUntil(cache.put(e.request, r.clone()).catch(() => {}))
+    if ((midia || leitor) && r.status === 200) e.waitUntil(cache.put(e.request, r.clone()).catch(() => {}))
     return r
   })())
 })

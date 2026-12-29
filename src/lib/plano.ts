@@ -32,7 +32,10 @@ export interface Item {
   /** Feito em dupla com o próximo, sem descanso entre os dois. */
   sup?: boolean
 }
-export interface Dia { nome: string; cor: Cor; itens: Item[] }
+/** Lugares no calendário: semana (0 é toda semana, 1 é a primeira do ciclo) e dia da semana (0 é domingo). */
+export type Quando = [semana: number, dia: number][]
+/** Sem `quando`, o treino segue a fila do plano. */
+export interface Dia { nome: string; cor: Cor; itens: Item[]; quando?: Quando }
 
 type Slot = 'agacha' | 'supino' | 'remada' | 'dobradica' | 'gluteo' | 'desenv' | 'puxada' | 'avanco' | 'peito2' | 'lateral' | 'posterior' | 'biceps' | 'triceps' | 'flexora' | 'extensora' | 'panturrilha' | 'core'
 const COMPOSTO: Slot[] = ['agacha', 'supino', 'remada', 'dobradica', 'gluteo', 'desenv', 'puxada', 'avanco', 'peito2']

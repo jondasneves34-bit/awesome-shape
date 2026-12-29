@@ -75,6 +75,12 @@ export function Passo({ rotulo, valor, muda, passo = 1, min = 0, max = 999, unid
   )
 }
 
+const SEMANA = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']
+/** Em que dia da semana o treino acontece. `fila` acrescenta a opção de não ter dia fixo. */
+export function EscolheDia({ rotulo, valor, muda, fila }: { rotulo: string; valor: number | null; muda: (d: number | null) => void; fila?: boolean }) {
+  return <label class="escolhe-dia"><span>{rotulo}</span><select aria-label={rotulo} value={valor === null ? '' : String(valor)} onChange={(x) => muda(x.currentTarget.value === '' ? null : Number(x.currentTarget.value))}>{fila && <option value="">Sem dia fixo</option>}{SEMANA.map((n, i) => <option key={n} value={(i + 1) % 7}>{n}</option>)}</select></label>
+}
+
 export interface Anilha { cor: Cor; letra: string; feita: boolean; dica: string }
 const ALTURA: Record<Cor, number> = { vermelha: 100, azul: 93, amarela: 85, verde: 70, branca: 40 }
 /** A barra da semana. `nova` anima a entrada da última anilha feita. */

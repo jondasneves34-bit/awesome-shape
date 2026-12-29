@@ -8,7 +8,7 @@ import { Botao, calmo, ir, Passo } from '../ui/pecas'
 
 const PADRAO: Perfil = { objetivo: 'musculo', modo: 'mista', nivel: 1, flexoes: 5, barras: 0, dias: [1, 3, 5], minutos: 45, equip: [], dores: [], restrito: false, sexo: 'male', hora: '18:00' }
 export const TUDO = Object.keys(EQUIPAMENTOS)
-const LUGARES: [string, string, string[]][] = [
+export const LUGARES: [string, string, string[]][] = [
   ['Academia', 'Todos os equipamentos', TUDO],
   ['Parque', 'Barra fixa e paralelas', ['barrafixa', 'paralelas', 'caixote']],
   ['Casa', 'Marque abaixo o que você tem', ['halter']],
@@ -123,6 +123,7 @@ export function Entrada() {
           <h1 ref={topo} tabIndex={-1}>{p.restrito ? 'Vamos começar leve' : 'Seu plano está pronto'}</h1>
           {p.restrito ? <p>Todo dia você terá cerca de cinco minutos de mobilidade. O treino de força fica guardado até a liberação do seu médico.</p> : <p>Os treinos seguem esta ordem. Se perder um dia, o próximo treino espera por você.</p>}
           <ol class="resumo">{plano.map((d, i) => <li key={i}><i class={`cor ${d.cor}`} /><div><b>{d.nome}</b><span>{d.itens.slice(0, 3).map((x) => ex(x.ex).n).join(', ')}{d.itens.length > 3 && ` e mais ${d.itens.length - 3}`}</span></div><em>{minutosDe(d.itens)} min</em></li>)}</ol>
+          {!p.restrito && <button class="link" onClick={() => { criarPlano(p); ir('/importar') }}>Já tenho um treino pronto</button>}
           {anterior && <p class="miudo">Seu histórico, suas cargas e sua sequência continuam como estão.</p>}
         </>)}
       </div>

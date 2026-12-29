@@ -1,13 +1,13 @@
 import { ligado } from '../lib/amigos'
 import { useMemo, useState } from 'preact/hooks'
-import { comecar, mudar, useEstado } from '../estado'
-import { previstos, regioes, semana, semanaLeve, sugerir, type Previsto } from '../lib/agenda'
+import { comecar, mudar, usarPlano, useEstado } from '../estado'
+import { mover as trocarDia, previstos, regioes, semana, semanaDoCiclo, semanaLeve, semanasDo, sugerir, temDiaFixo, type Previsto } from '../lib/agenda'
 import { ex, MUSCULOS, porTempo } from '../lib/base'
 import { AQUECE, equivalentes, minutosDe, minutosDia, modelo, prescrever, PRONTOS, type Cor, type Dia } from '../lib/plano'
 import { desempacotar, empacotar } from '../lib/planilha'
 import { dataDe } from '../lib/sequencia'
 import { Arquivo, baixar } from '../ui/Arquivo'
-import { Botao, Seletor, faixa, Folha, ir, longa, Passo } from '../ui/pecas'
+import { Botao, EscolheDia, Seletor, faixa, Folha, ir, longa, Passo } from '../ui/pecas'
 import { Enviar } from './Amigos'
 import { Busca } from './Exercicios'
 
@@ -80,7 +80,9 @@ export function Plano() {
     mudar((x) => ({ meus: [...x.meus, ...dias] }))
     avisa(dias.length === 1 ? 'Treino guardado em Montados por você.' : `${dias.length} treinos guardados em Montados por você.`)
   }
-  const fila = useMemo(() => previstos(e, hoje, 14), [e, hoje])
+  const ciclo = semanasDo(e.plano), fixo = temDiaFixo(e.plano)
+  const fila = useMemo(() => previstos(e, hoje, Math.max(14, 7 * semanasDo(e.plano))), [e, hoje])
+  const montados = <ol class="resumo">{e.meus.map((d, i) => <li key={i}><a href={`#/meus/${i}`}><i class={`cor ${d.cor}`} /><div><b>{d.nome}</b><span>{d.itens.length ? `${quantos(d)}, ${minutosDe(d.itens)} min` : 'Vazio'}</span></div></a></li>)}</ol>
   const criar = () => {
     mudar((x) => ({ meus: [...x.meus, { nome: `Meu treino ${x.meus.length + 1}`, cor: 'verde', itens: [] }] }))
     ir(`/meus/${e.meus.length}`)
@@ -89,14 +91,17 @@ export function Plano() {
     <main>
       <h1>Seu plano</h1>
       {!e.plano.length && <p class="alerta">O treino de força está guardado até a liberação do seu médico. Quando tiver, avise em <a href="#/ajustes">Ajustes</a>.</p>}
-      <Seletor rotulo="Semana" valor={s ? '1' : '0'} muda={(i) => vai(Number(i))} opcoes={[['0', 'Esta semana'], ['1', 'Próxima semana']]} />
+      {ciclo > 2
+        ? <label class="campo"><span>Semana</span><select aria-label="Semana" value={s} onChange={(x) => vai(Number(x.currentTarget.value))}>{Array.from({ length: ciclo }, (_, k) => { const n = semanaDoCiclo(e, semana(hoje, k)[0]); return <option key={k} value={k}>{k === 0 ? 'Esta semana' : k === 1 ? 'Próxima semana' : `Daqui a ${k} semanas`}{n ? ` (${n} de ${ciclo})` : ''}</option> })}</select></label>
+        : <Seletor rotulo="Semana" valor={s ? '1' : '0'} muda={(i) => vai(Number(i))} opcoes={[['0', 'Esta semana'], ['1', 'Próxima semana']]} />}
       {semanaLeve(e, semana(hoje, s)[0]) && <p class="faixa-aviso">Semana leve: os treinos do plano vêm com metade das séries e 10% menos peso.</p>}
       <ol class="agenda">{semana(hoje, s).map((d) => <li key={d}><DiaDaSemana d={d} hoje={hoje} x={fila.get(d)} abrir={() => abre(d)} /></li>)}</ol>
-      {e.plano.length > 0 && <p class="miudo">Toque em um treino para trocar, tirar ou acrescentar exercícios. Se você perder um dia, o treino passa para o próximo.</p>}
+      {e.plano.length > 0 && <p class="miudo">Toque em um treino para trocar, tirar ou acrescentar exercícios. {fixo ? `Cada treino tem dia fixo${ciclo > 1 ? `, e depois da semana ${ciclo} volta a primeira` : ''}. Se perder um, dá para repor em Começar.` : 'Se você perder um dia, o treino passa para o próximo.'}</p>}
       {!e.perfil!.restrito && <>
         <h2>Montados por você</h2>
-        {e.meus.length > 0 && <ol class="resumo">{e.meus.map((d, i) => <li key={i}><a href={`#/meus/${i}`}><i class={`cor ${d.cor}`} /><div><b>{d.nome}</b><span>{d.itens.length ? `${quantos(d)}, ${minutosDe(d.itens)} min` : 'Vazio'}</span></div></a></li>)}</ol>}
+        {e.meus.length > 8 ? <details><summary>Ver os {e.meus.length} treinos</summary>{montados}</details> : e.meus.length > 0 && montados}
         <Botao leve onClick={criar}>Montar um treino</Botao>
+        <Botao leve href="#/importar">Importar treino, semana ou mês</Botao>
         <Botao leve onClick={() => mostra(true)}>Ver modelos prontos</Botao>
         <h2>Compartilhar</h2>
         {aviso && <p class="faixa-aviso" role="status">{aviso}</p>}
@@ -105,7 +110,7 @@ export function Plano() {
         <Folha aberta={modelos} fechar={() => mostra(false)} titulo="Modelos prontos">
           <p>Os exercícios já vêm no seu equipamento e nível. Depois, mude o que quiser.</p>
           {PRONTOS.map((m) => { const dias = modelo(m.dias, e.perfil!); return <section key={m.nome}><h3>{m.nome}</h3><p>{m.sobre}</p>
-            <div class="dupla"><Botao leve aria-label={`Guardar ${m.nome}`} onClick={() => { mudar((x) => ({ meus: [...x.meus, ...dias] })); mostra(false) }}>Guardar</Botao><Botao aria-label={`Usar ${m.nome} no plano`} onClick={() => { if (confirm(`Trocar seu plano da semana por "${m.nome}"? O plano atual vai para Montados por você.`)) { mudar((x) => ({ meus: [...x.meus, ...x.plano], plano: dias, prox: 0 })); mostra(false) } }}>Usar no plano</Botao></div></section> })}
+            <div class="dupla"><Botao leve aria-label={`Guardar ${m.nome}`} onClick={() => { mudar((x) => ({ meus: [...x.meus, ...dias] })); mostra(false) }}>Guardar</Botao><Botao aria-label={`Usar ${m.nome} no plano`} onClick={() => { if (confirm(`Trocar seu plano da semana por "${m.nome}"? O plano atual vai para Montados por você.`)) { usarPlano(dias); mostra(false) } }}>Usar no plano</Botao></div></section> })}
         </Folha>
       </>}
       <Folha aberta={!!aberto} fechar={() => abre('')} titulo={aberto ? longa(aberto).replace(/^./, (c) => c.toUpperCase()) : ''}><Planejar data={aberto} hoje={hoje} fechar={() => abre('')} /></Folha>
@@ -134,6 +139,7 @@ export function EditarDia({ lista, i }: { lista: Lista; i: number }) {
         <label class="campo"><span>Nome do treino</span><input value={d.nome} maxLength={40} onChange={(x) => salva({ nome: x.currentTarget.value.trim() || d.nome })} /></label>
         <div class="fichas" role="group" aria-label="Tipo de treino">{CORES.map(([c, n]) => <button key={c} aria-pressed={d.cor === c} onClick={() => salva({ cor: c })}><i class={`cor ${c}`} />{n}</button>)}</div>
       </> : <h1>{d.nome}</h1>}
+      {lista === 'plano' && d.quando?.map(([n], k) => <EscolheDia key={k} rotulo={n ? `Dia, na semana ${n}` : 'Dia da semana'} valor={d.quando![k][1]} muda={(x) => mudar((s) => { const plano = trocarDia(s.plano, i, k, x!); return { plano, perfil: { ...s.perfil!, dias: [...new Set(plano.flatMap((o) => (o.quando ?? []).map(([, y]) => y)))].sort() } } })} />)}
       <p>{d.itens.length ? `${minutosDe(d.itens)} minutos` : 'Escolha os exercícios. Comece pelos que movem mais de uma articulação.'}</p>
       <ul class="linhas">{d.itens.map((o, k) => { const x = ex(o.ex); return <li key={o.ex}><button class="linha" onClick={() => abre(k)}><span>{x.n}</span><em>{o.sup && k < d.itens.length - 1 ? 'em dupla, ' : ''}{o.s} × {faixa(o.lo, o.hi, porTempo(x))}</em></button></li> })}</ul>
       <Botao leve onClick={() => soma(true)}>Acrescentar exercício</Botao>

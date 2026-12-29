@@ -1,12 +1,12 @@
 import { useLayoutEffect, useState } from 'preact/hooks'
-import { semanaLeve } from './lib/agenda'
-import { ex, existe, MUSCULOS, porTempo, registrar, type Dor, type Proprio } from './lib/base'
+import { semana, semanaLeve } from './lib/agenda'
+import { comCarga, EQUIPAMENTOS, ex, existe, MUSCULOS, porTempo, registrar, type Dor, type Proprio } from './lib/base'
 import { criarMes, maiorCorrida, TEXTO, type Mes } from './lib/desafios'
 import type { Meta, Peso } from './lib/peso'
 import { avaliar, type Acao, type Carga, type Serie } from './lib/progresso'
 import { acertar, corrente, dataDe, marcar, type Premio } from './lib/sequencia'
 import { aliviar, FERRO, type Ferro } from './lib/treino'
-import { gerar, type Cor, type Dia, type Item, type Perfil } from './lib/plano'
+import { gerar, type Cor, type Dia, type Item, type Modo, type Perfil } from './lib/plano'
 
 export type Tipo = 'treino' | 'rapido' | 'mobilidade' | 'livre'
 export interface Sessao { d: string; tipo: Tipo; nome: string; cor: Cor; min: number; ex: { id: string; s: Serie[]; /** Segundos gastos no exercício. */ t?: number }[]; /** Feito em semana leve: não mexe na progressão. */ leve?: boolean }
@@ -42,10 +42,17 @@ export interface Estado {
   proprios: Proprio[]
   /** Mostra os números do treino aos amigos. Só liga com um sim da pessoa. */
   comparar: boolean
+  /** O plano veio de fora (ficha importada ou modelo). Refazer o plano não pode apagar. */
+  trazido: boolean
+  /** Plano de cada modalidade que não está em uso, com a evolução dele. */
+  guardados: Partial<Record<Modo, Guardado>>
+  /** Segunda-feira da semana 1, para plano com calendário. */
+  inicio: string
 }
+export interface Guardado { plano: Dia[]; prox: number; equip: string[]; trazido: boolean; dias: number[]; inicio: string }
 export type Tema = 'auto' | 'claro' | 'escuro'
 export const QUADROS = ['fogo', 'emblemas', 'desafios', 'atividade', 'musculos', 'tempo']
-const VAZIO: Estado = { v: 1, perfil: null, plano: [], prox: 0, meus: [], cargas: {}, log: [], seguros: [], presilhas: 0, recorde: 0, voltas: 0, aulas: [], ativa: null, agenda: {}, pesos: [], meta: null, desafios: null, quadros: QUADROS, tema: 'auto', ferro: FERRO, esforco: false, leve: null, proprios: [], comparar: false }
+const VAZIO: Estado = { v: 1, perfil: null, plano: [], prox: 0, meus: [], cargas: {}, log: [], seguros: [], presilhas: 0, recorde: 0, voltas: 0, aulas: [], ativa: null, agenda: {}, pesos: [], meta: null, desafios: null, quadros: QUADROS, tema: 'auto', ferro: FERRO, esforco: false, leve: null, proprios: [], comparar: false, trazido: false, guardados: {}, inicio: '' }
 const CHAVE = 'awesome-shape'
 
 const DATA = /^\d{4}-\d\d-\d\d$/
@@ -65,10 +72,13 @@ export function validar(x: unknown): Estado | null {
   if (o.ferro && !(o.ferro.barra >= 0 && o.ferro.pares && typeof o.ferro.pares === 'object' && Object.values(o.ferro.pares).every((n) => Number.isInteger(n) && n >= 0 && n <= 10))) return null
   if (o.leve && !(Number.isInteger(o.leve.cada) && o.leve.cada > 1 && DATA.test(o.leve.de))) return null
   if (o.proprios && !(Array.isArray(o.proprios) && o.proprios.every((p) => /^meu-/.test(p?.id) && typeof p.n === 'string' && p.m in MUSCULOS && Array.isArray(p.eq) && ['carga', 'corpo', 'tempo'].includes(p.medida)))) return null
+  const guardados = Object.values(o.guardados ?? {})
+  if (!guardados.every((g) => Array.isArray(g?.plano) && Array.isArray(g.equip) && Array.isArray(g.dias) && Number.isInteger(g.prox) && g.prox >= 0)) return null
+  if (o.inicio && !DATA.test(o.inicio)) return null
   const seus = new Set((o.proprios ?? []).map((p) => p.id))
   const tem = (id: string) => (/^meu-/.test(id) ? seus.has(id) : existe(id))
-  const dias = [...o.plano, ...o.meus, ...Object.values(o.agenda ?? {}), ...(o.ativa ? [o.ativa.dia] : [])]
-  if (!dias.every((d) => typeof d?.nome === 'string' && Array.isArray(d.itens) && d.itens.every((i) => tem(i.ex) && [i.s, i.lo, i.hi, i.r].every(Number.isFinite)))) return null
+  const dias = [...o.plano, ...o.meus, ...Object.values(o.agenda ?? {}), ...guardados.flatMap((g) => g.plano), ...(o.ativa ? [o.ativa.dia] : [])]
+  if (!dias.every((d) => typeof d?.nome === 'string' && (!d.quando || (Array.isArray(d.quando) && d.quando.every((q) => Array.isArray(q) && Number.isInteger(q[0]) && q[0] >= 0 && q[0] <= 60 && q[1] >= 0 && q[1] <= 6))) && Array.isArray(d.itens) && d.itens.every((i) => tem(i.ex) && [i.s, i.lo, i.hi, i.r].every(Number.isFinite)))) return null
   if (!o.log.every((s) => DATA.test(s?.d) && Array.isArray(s.ex) && s.ex.every((e) => tem(e.id) && Array.isArray(e.s)))) return null
   if (o.perfil && !(Array.isArray(o.perfil.dias) && Array.isArray(o.perfil.equip) && Array.isArray(o.perfil.dores))) return null
   const ativa = o.ativa && { ...o.ativa, marca: o.ativa.marca ?? Date.now(), antes: o.ativa.antes ?? 0, gasto: o.ativa.gasto ?? o.ativa.dia.itens.map(() => 0) }
@@ -132,8 +142,46 @@ function renovarDesafios() {
 
 export function criarPlano(perfil: Perfil) {
   void navigator.storage?.persist?.()
-  mudar(() => ({ perfil, plano: gerar(perfil), prox: 0, ativa: null, desafios: null }))
+  mudar((e) => ({ perfil, plano: gerar(perfil), prox: 0, ativa: null, desafios: null, ...resgatar(e) }))
   renovarDesafios()
+}
+/** Antes de refazer tudo, põe em Montados por você os planos que a pessoa trouxe de fora. */
+const resgatar = (e: Estado): Partial<Estado> => ({ meus: [...e.meus, ...[...(e.trazido ? [e.plano] : []), ...Object.values(e.guardados).filter((g) => g.trazido).map((g) => g.plano)].flat()], trazido: false, guardados: {} })
+
+const TUDO = Object.keys(EQUIPAMENTOS)
+const PESOS = ['halter', 'barra', 'polia', 'maquina', 'kettlebell', 'elastico']
+/** Guarda o plano em uso no lugar da modalidade dele. O treino em andamento segue, solto do plano. */
+const arquivar = (e: Estado): Partial<Estado> => ({ guardados: { ...e.guardados, [e.perfil!.modo]: { plano: e.plano, prox: e.prox, equip: e.perfil!.equip, trazido: e.trazido, dias: e.perfil!.dias, inicio: e.inicio } }, ativa: e.ativa?.origem?.lista === 'plano' ? { ...e.ativa, origem: null } : e.ativa })
+/** Vai de academia para calistenia, ou volta. Cada modalidade continua de onde parou. */
+export function trocarModo(modo: Modo, extra: Partial<Perfil> = {}) {
+  mudar((e) => {
+    if (!e.perfil || e.perfil.modo === modo) return {}
+    const saida = arquivar(e)
+    const { [modo]: volta, ...guardados } = saida.guardados!
+    // Academia tem máquinas. Quem vinha do peso do corpo não marcou nenhuma.
+    const falta = modo === 'musculacao' ? !e.perfil.equip.includes('maquina') : modo === 'mista' && !e.perfil.equip.some((q) => PESOS.includes(q))
+    const perfil = { ...e.perfil, ...extra, modo, equip: volta?.equip ?? (falta ? TUDO : e.perfil.equip), dias: volta?.dias ?? e.perfil.dias }
+    return { ...saida, guardados, perfil, plano: volta?.plano ?? gerar(perfil), prox: volta?.prox ?? 0, trazido: volta?.trazido ?? false, inicio: volta?.inicio ?? '' }
+  })
+}
+/** Mesmo jeito de treinar, outro equipamento. O plano anterior vai para Montados por você. */
+export const refazerPlano = (equip: string[]) => mudar((e) => { const perfil = { ...e.perfil!, equip }; return { perfil, plano: gerar(perfil), prox: 0, trazido: false, meus: [...e.meus, ...e.plano], ativa: arquivar(e).ativa } })
+/** Põe treinos de fora como plano. O plano em uso nunca some: vai para a modalidade dele ou para Montados por você. */
+export function usarPlano(dias: Dia[], cargas: Record<string, number> = {}, inicio = '') {
+  mudar((e) => {
+    const p = e.perfil!
+    const usados = dias.flatMap((d) => d.itens.map((i) => ex(i.ex)))
+    const pesa = usados.some(comCarga)
+    const modo: Modo = p.modo === 'mista' ? 'mista' : pesa ? 'musculacao' : 'calistenia'
+    const fixos = dias.flatMap((d) => (d.quando ?? []).map(([, x]) => x))
+    const perfil = { ...p, modo, ...(fixos.length && { dias: [...new Set(fixos)].sort() }), equip: [...new Set([...p.equip, ...usados.flatMap((x) => x.eq)])] }
+    const troca = modo !== p.modo ? arquivar(e) : { meus: [...e.meus, ...e.plano], ativa: arquivar(e).ativa }
+    // Carga que o app já conhece vale mais que a do papel.
+    const novas = Object.fromEntries(Object.entries(cargas).filter(([id]) => !e.cargas[id]?.kg).map(([id, kg]) => [id, { kg, falhas: 0 }]))
+    const deAntes = modo !== p.modo ? e.guardados[modo] : undefined
+    const { [modo]: _, ...guardados } = { ...(troca.guardados ?? e.guardados) }
+    return { ...troca, ...(deAntes?.trazido && { meus: [...e.meus, ...deAntes.plano] }), guardados, perfil, plano: dias, prox: 0, trazido: true, inicio: inicio || semana(dataDe())[0], cargas: { ...e.cargas, ...novas } }
+  })
 }
 
 export function comecar(dia: Dia, tipo: Tipo, origem: Origem, aquece: string[] = []) {
@@ -180,20 +228,21 @@ export function concluir(): Fim | null {
       if (!a.feitas[k].length) return
       // O treino rápido tem menos séries que o plano; a progressão usa sempre a meta do plano.
       const daOrigem = a.origem && listas[a.origem.lista][a.origem.i]?.itens.find((o) => o.ex === i.ex)
-      const r = avaliar(daOrigem ?? i, a.feitas[k], cargas[i.ex], e.perfil!)
+      const daQui = daOrigem ?? i
+      const r = avaliar(daQui, a.feitas[k], cargas[i.ex], e.perfil!)
       cargas[i.ex] = r.acao === 'avanca' || r.acao === 'recua' ? { kg: 0, falhas: 0 } : r.carga
       if (r.acao !== 'mantem') mudancas.push({ ex: i.ex, acao: r.acao, kg: r.carga.kg, novo: r.item })
-      if (r.item.ex !== i.ex || r.item.hi !== (daOrigem ?? i).hi) {
-        // A nova variação vale para o plano inteiro, não só para este dia.
+      if (r.item.ex !== i.ex || r.item.hi !== daQui.hi) {
+        // A nova variação vale para o plano inteiro. A nova faixa, só onde a faixa era a mesma: um mês pode pedir outra em cada semana.
         for (const l of ['plano', 'meus'] as const) {
-          listas[l] = listas[l].map((d) => (d.itens.some((o) => o.ex === r.item.ex && r.item.ex !== i.ex) ? d : { ...d, itens: d.itens.map((o) => (o.ex === i.ex ? { ...r.item, s: o.s } : o)) }))
+          listas[l] = listas[l].map((d) => (d.itens.some((o) => o.ex === r.item.ex && r.item.ex !== i.ex) ? d : { ...d, itens: d.itens.map((o) => (o.ex !== i.ex ? o : r.item.ex !== i.ex || (o.lo === daQui.lo && o.hi === daQui.hi) ? { ...r.item, s: o.s } : o)) }))
         }
       }
     })
   }
   const log = [...e.log, sessao]
   const treinos = log.filter((s) => s.tipo !== 'mobilidade').length
-  if (e.perfil?.nivel === 1 && treinos === 12) {
+  if (e.perfil?.nivel === 1 && treinos === 12 && !e.trazido) {
     listas.plano = listas.plano.map((d) => ({ ...d, itens: d.itens.map((i, k) => (k < 3 && i.s === 2 ? { ...i, s: 3 } : i)) }))
   }
   const { dias, premio } = marcar({ feitos: feitos(e), seguros: e.seguros, presilhas: e.presilhas }, hoje)
@@ -236,7 +285,7 @@ export function registrarDor(dor: Dor) {
   mudar((e) => {
     if (!e.perfil || e.perfil.dores.includes(dor)) return {}
     const perfil = { ...e.perfil, dores: [...e.perfil.dores, dor] }
-    return { perfil, plano: gerar(perfil) }
+    return { perfil, plano: gerar(perfil), ...resgatar(e) }
   })
 }
 
@@ -251,5 +300,5 @@ export const EMBLEMAS = [
 /** Tira um exercício próprio das listas e dos treinos. O histórico continua sabendo o nome dele. */
 export function tirarMeu(id: string) {
   const sem = (d: Dia) => (d.itens.some((i) => i.ex === id) ? { ...d, itens: d.itens.filter((i) => i.ex !== id) } : d)
-  mudar((e) => ({ proprios: e.proprios.map((p) => (p.id === id ? { ...p, oculto: true } : p)), plano: e.plano.map(sem), meus: e.meus.map(sem), agenda: Object.fromEntries(Object.entries(e.agenda).map(([d, x]) => [d, sem(x)] as const).filter(([, x]) => x.itens.length)) }))
+  mudar((e) => ({ proprios: e.proprios.map((p) => (p.id === id ? { ...p, oculto: true } : p)), plano: e.plano.map(sem), meus: e.meus.map(sem), guardados: Object.fromEntries(Object.entries(e.guardados).map(([m, g]) => [m, { ...g, plano: g.plano.map(sem) }])), agenda: Object.fromEntries(Object.entries(e.agenda).map(([d, x]) => [d, sem(x)] as const).filter(([, x]) => x.itens.length)) }))
 }

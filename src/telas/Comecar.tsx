@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { comecar, useEstado, type Estado, type Origem, type Tipo } from '../estado'
-import { previstos } from '../lib/agenda'
+import { perdidos, previstos, proximo } from '../lib/agenda'
 import { AQUECE, minutosDia, mobilidade, rapida, type Dia } from '../lib/plano'
 import { dataDe } from '../lib/sequencia'
 import { ir } from '../ui/pecas'
@@ -14,13 +14,15 @@ export function opcoesDe(e: Estado, hoje: string): Opcao[] {
   const mob: Opcao = { rotulo: 'Mobilidade leve', tipo: 'mobilidade', dia: mobilidade(Number(hoje.slice(-2))), origem: null }
   const lista: Opcao[] = []
   if (x.tipo === 'agenda') lista.push(x.dia.cor === 'branca' ? { ...mob, dia: x.dia } : { rotulo: x.dia.nome, tipo: 'livre', dia: x.dia, origem: null })
-  if (e.plano.length) {
-    const i = e.prox % e.plano.length
+  const i = x.tipo === 'plano' ? x.i : proximo(e, hoje)?.i
+  if (i !== undefined) {
     const cheio: Opcao = { rotulo: x.tipo === 'plano' ? e.plano[i].nome : `Adiantar ${e.plano[i].nome.toLowerCase()}`, tipo: 'treino', dia: e.plano[i], origem: { lista: 'plano', i } }
     const curto: Opcao = { rotulo: 'Só tenho 10 minutos', tipo: 'rapido', dia: rapida(e.plano[i]), origem: { lista: 'plano', i } }
     if (x.tipo === 'descanso') lista.push(mob)
     lista.push(cheio, curto)
   }
+  // Dia fixo não anda na fila: o que passou pode ser reposto.
+  for (const k of new Set(perdidos(e, hoje))) if (k !== i) lista.push({ rotulo: `Repor ${e.plano[k].nome.toLowerCase()}`, tipo: 'treino', dia: e.plano[k], origem: { lista: 'plano', i: k } })
   if (!lista.some((o) => o.tipo === 'mobilidade')) lista.push(mob)
   if (!e.perfil!.restrito) e.meus.forEach((dia, i) => dia.itens.length && lista.push({ rotulo: dia.nome, tipo: 'livre', dia, origem: { lista: 'meus', i } }))
   return lista

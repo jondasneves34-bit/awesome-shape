@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
 import { readFileSync } from 'node:fs'
 
 const dia = (n: number) => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -19,6 +20,8 @@ async function abrir(p: Page, x: object = {}, rota = '') {
 }
 const comecar = async (p: Page) => { await bt(p, 'Começar este treino').click(); await bt(p, 'Pular').click(); await expect(bt(p, 'Concluir série')).toBeVisible() }
 
+// O cache do app faria os pedidos passarem por fora do servidor de mentira.
+test.use({ serviceWorkers: 'block' })
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', (e) => { throw e })
   page.on('dialog', (d) => void d.accept())
@@ -226,4 +229,157 @@ test('compartilhar: do fim do treino ao cartão com foto', async ({ page }) => {
   expect(await page.evaluate(() => (window as unknown as { foi: unknown }).foi)).toEqual([`treino-${dia(0)}.jpg`, 'image/jpeg', true])
   await page.getByLabel('Foto da câmera').setInputFiles({ name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('nada') })
   await expect(page.getByText(/Não consegui abrir esta imagem/)).toBeVisible()
+})
+
+const ids = (d: { itens: { ex: string }[] }) => d.itens.map((i) => i.ex)
+test('na Casa: academia e calistenia, cada uma volta de onde parou', async ({ page }) => {
+  await abrir(page)
+  const modo = page.getByRole('group', { name: 'Como você treina' })
+  await expect(modo.getByRole('button', { name: 'Academia' })).toHaveAttribute('aria-pressed', 'true')
+  await modo.getByRole('button', { name: 'Calistenia' }).click()
+  const f = page.getByRole('dialog')
+  await f.getByLabel('flexões', { exact: true }).fill('30')
+  await bt(page, 'Montar o plano').click()
+  await expect(page.getByRole('status')).toContainText('Plano de calistenia montado. O de academia ficou guardado.')
+  let e = await ler(page)
+  expect(e.perfil).toMatchObject({ modo: 'calistenia', flexoes: 30 })
+  expect(e.plano.flatMap(ids)).not.toContain('barbell-bench-press')
+  expect(e.plano.flatMap(ids)).toContain('decline-push-up')
+  // Evoluiu na calistenia, foi à academia e voltou.
+  await page.evaluate(() => { const x = JSON.parse(localStorage.getItem('awesome-shape')!); x.plano[0].nome = 'Evoluído'; x.prox = 1; localStorage.setItem('awesome-shape', JSON.stringify(x)) })
+  await page.reload()
+  await modo.getByRole('button', { name: 'Academia' }).click()
+  await expect(page.getByRole('status')).toContainText('Seu plano de academia voltou de onde parou')
+  e = await ler(page)
+  expect(ids(e.plano[0])).toEqual(['barbell-bench-press', 'push-up'])
+  expect(e.cargas['barbell-bench-press'].kg).toBe(60)
+  await modo.getByRole('button', { name: 'Calistenia' }).click()
+  e = await ler(page)
+  expect([e.plano[0].nome, e.prox]).toEqual(['Evoluído', 1])
+  await expect(modo).toBeVisible()
+})
+
+test('na Casa: sem equipamento, a academia chega com máquinas, e dá para mudar', async ({ page }) => {
+  await abrir(page, { perfil: { objetivo: 'musculo', modo: 'calistenia', nivel: 1, flexoes: 5, barras: 0, dias: [1, 3, 5], minutos: 45, equip: [], dores: [], restrito: false, sexo: 'male', hora: '18:00' }, plano: [{ nome: 'Corpo', cor: 'verde', itens: [item('push-up')] }] })
+  await expect(bt(page, 'Equipamento: só o corpo')).toBeVisible()
+  await bt(page, 'Academia').click()
+  await expect(bt(page, 'Equipamento: todos')).toBeVisible()
+  expect((await ler(page)).plano.flatMap(ids).join()).toMatch(/machine|barbell|cable/)
+  await bt(page, 'Equipamento: todos').click()
+  await bt(page, /^Casa/).click()
+  await bt(page, 'Refazer o plano').click()
+  await expect(bt(page, 'Equipamento: halteres')).toBeVisible()
+  const e = await ler(page)
+  expect(e.plano.flatMap(ids).join()).not.toMatch(/machine|barbell|cable/)
+  expect(e.meus.length).toBeGreaterThan(0)
+})
+
+test('importar Excel e Word: conferir, corrigir e usar como plano', async ({ page }) => {
+  await abrir(page)
+  await page.getByRole('link', { name: 'Importar treino' }).click()
+  await page.getByLabel('Arquivo do treino').setInputFiles('e2e/fichas/ficha.xlsx')
+  await expect(page.getByRole('heading', { name: 'Confira seu treino' })).toBeVisible()
+  await expect(bt(page, /^Supino reto com barra ?4 × 8 a 12, 60 kg/)).toBeVisible()
+  await bt(page, /Não reconheci/).click()
+  await page.getByLabel('Buscar exercício').fill('rosca concentrada')
+  await page.getByRole('dialog').locator('.linhas button').first().click()
+  await bt(page, 'Está certo').click()
+  await bt(page, /^Prancha/).click()
+  await page.getByLabel('segundos no máximo', { exact: true }).fill('45')
+  await bt(page, 'Está certo').click()
+  await bt(page, 'Usar como meu plano').click()
+  await expect(page.getByText('Pronto. Este é o seu plano agora')).toBeVisible()
+  let e = await ler(page)
+  expect(e.plano.map((d: { nome: string }) => d.nome)).toEqual(['Treino A', 'Treino B'])
+  expect(e.plano[0].itens[3]).toMatchObject({ ex: 'front-plank-on-elbows', s: 3, hi: 45 })
+  // A carga que o app já conhecia (60) fica; a nova entra.
+  expect([e.cargas['barbell-bench-press'].kg, e.cargas['cable-rope-pushdown'].kg]).toEqual([60, 25])
+  expect(e.meus[0].nome).toBe('Empurrar')
+  await page.goto('./#/importar')
+  await page.getByLabel('Arquivo do treino').setInputFiles('e2e/fichas/ficha.docx')
+  await bt(page, 'Só guardar').click()
+  await expect(page.getByText('Está em Plano, Montados por você.')).toBeVisible()
+  e = await ler(page)
+  expect(e.meus.map((d: { nome: string }) => d.nome)).toEqual(['Empurrar', 'TREINO A – Peito', 'Treino B: Pernas'])
+  expect(e.plano).toHaveLength(2)
+})
+
+for (const arq of ['ficha.pdf', 'foto.jpg']) test(`importar ${arq}, lido no aparelho`, async ({ page }) => {
+  test.setTimeout(90000)
+  const fora: string[] = []
+  page.on('request', (r) => { if (!/^(http:\/\/localhost|blob:|data:)/.test(r.url())) fora.push(r.url()) })
+  await abrir(page, {}, '/importar')
+  await page.getByLabel('Arquivo do treino').setInputFiles(`e2e/fichas/${arq}`)
+  await expect(page.getByRole('heading', { name: 'Confira seu treino' })).toBeVisible({ timeout: 60000 })
+  await bt(page, 'Usar como meu plano').click()
+  const { plano, cargas } = await ler(page)
+  expect(plano.map((d: { nome: string }) => d.nome)).toEqual(['Treino A - Costas e bíceps', 'Treino B - Pernas'])
+  expect(plano.map((d: { itens: { ex: string; s: number; lo: number; hi: number; r: number }[] }) => d.itens.map((i) => [i.ex, i.s, i.lo, i.hi, i.r]))).toEqual([
+    [['lat-pulldown', 4, 8, 10, 90], ['machine-seated-cable-row', 3, 12, 12, 60], ['barbell-curl', 3, 12, 12, 60]],
+    [['barbell-squat', 4, 8, 8, 120], ['lying-leg-curl', 3, 12, 12, 60], ['front-plank-on-elbows', 3, 40, 40, 45]],
+  ])
+  expect(cargas['barbell-squat'].kg).toBe(70)
+  expect(fora).toEqual([])
+})
+
+test('importar por link do Google, texto colado e arquivo que não serve', async ({ page }) => {
+  await abrir(page, {}, '/importar')
+  let publica = false
+  await page.route('https://docs.google.com/**', (r) => (publica ? r.fulfill({ body: readFileSync('e2e/fichas/ficha.xlsx'), headers: { 'access-control-allow-origin': '*', 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } }) : r.fulfill({ body: '<html>', headers: { 'access-control-allow-origin': '*', 'content-type': 'text/html' } })))
+  const campo = page.getByLabel(/^Ou cole o texto/)
+  await campo.fill('https://docs.google.com/spreadsheets/d/planilha-de-mentira-para-teste/edit')
+  await bt(page, 'Ler texto ou link').click()
+  await expect(page.getByRole('alert')).toContainText('Esta planilha é privada')
+  publica = true
+  await bt(page, 'Ler texto ou link').click()
+  await expect(page.getByRole('heading', { name: 'Treino B' })).toBeVisible()
+  await bt(page, 'Escolher outro arquivo').click()
+  await campo.fill('oi')
+  await bt(page, 'Ler texto ou link').click()
+  await expect(page.getByRole('alert')).toContainText('Não achei exercícios')
+  await page.getByLabel('Arquivo do treino').setInputFiles({ name: 'velho.doc', mimeType: 'application/msword', buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0, 0]) })
+  await expect(page.getByRole('alert')).toContainText('salve como .docx')
+  await campo.fill('Supino reto 4x10\nZumbido 3x12')
+  await bt(page, 'Ler texto ou link').click()
+  for (const tema of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: tema, reducedMotion: 'reduce' })
+    expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0].html}`)).toEqual([])
+    if (process.env.FOTOS) await page.screenshot({ path: `${process.env.FOTOS}/conferir-${tema}.png`, fullPage: true })
+  }
+  if (process.env.FOTOS) { await bt(page, 'Escolher outro arquivo').click(); await page.screenshot({ path: `${process.env.FOTOS}/importar.png` }); await page.goto('./#/'); await page.waitForTimeout(600); await page.screenshot({ path: `${process.env.FOTOS}/casa.png` }) }
+})
+
+test('importar o mês: cada semana e cada dia no lugar, e dá para mudar o dia', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-28T09:00:00-03:00')) // segunda
+  await abrir(page, {}, '/importar')
+  await page.getByLabel('Arquivo do treino').setInputFiles('e2e/fichas/mes.xlsx')
+  await expect(page.getByText('São 4 semanas, começando nesta.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Semana 4' })).toBeVisible()
+  // Quarta vira sexta só na semana 1.
+  await page.getByLabel('Dia de Quarta, semana 1').selectOption('5')
+  if (process.env.FOTOS) await page.screenshot({ path: `${process.env.FOTOS}/mes-conferir.png` })
+  await bt(page, 'Usar como meu plano').click()
+  const e = await ler(page)
+  expect(e.plano).toHaveLength(12)
+  expect(e.perfil.dias).toEqual([1, 3, 5, 6])
+  expect(e.inicio).toBe('2026-12-28')
+  expect(e.plano[0].itens[0]).toMatchObject({ ex: 'barbell-bench-press', s: 3, hi: 12 })
+  expect(e.plano[9].itens[0]).toMatchObject({ ex: 'barbell-bench-press', s: 4, hi: 6 })
+  await page.getByRole('link', { name: 'Ver no plano' }).click()
+  const dias = page.locator('.agenda li')
+  await expect(dias.nth(0)).toContainText('Segunda')
+  await expect(dias.nth(2)).toContainText('Descanso')
+  await expect(dias.nth(4)).toContainText('Quarta')
+  await page.getByLabel('Semana', { exact: true }).selectOption({ label: 'Próxima semana (2 de 4)' })
+  await expect(dias.nth(2)).toContainText('Quarta')
+  if (process.env.FOTOS) await page.screenshot({ path: `${process.env.FOTOS}/mes-plano.png`, fullPage: true })
+  // Na quinta, o de segunda passou: não anda na fila, mas pode ser reposto.
+  await page.clock.setFixedTime(new Date('2026-12-31T09:00:00-03:00'))
+  await page.goto('./#/comecar')
+  await page.reload()
+  await expect(page.getByRole('radio', { name: /^Repor segunda/ })).toBeVisible()
+  await page.goto('./#/plano/0')
+  await page.getByLabel('Dia, na semana 1').selectOption('4')
+  await page.goto('./#/')
+  await expect(page.locator('.dia h2')).toHaveText('Segunda')
 })

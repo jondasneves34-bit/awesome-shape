@@ -1,3 +1,4 @@
+import { semanasDo, vezesNaSemana } from './agenda'
 import type { Estado } from '../estado'
 import { treinou } from './agenda'
 import { MUSCULOS } from './base'
@@ -43,14 +44,16 @@ export function criarMes(e: Estado, hoje: string): Mes {
   lista.push({ id: 'seguidos', meta: Math.min(dias.length, Math.max(3, corrida + 2)) })
   if (treinos) {
     const semanas = treinos / p.dias.length
-    const plano = Object.entries(volume(e.plano.flatMap((d) => d.itens))).filter(([m, n]) => m in MUSCULOS && n >= 3)
+    // Um plano de mês tem várias semanas: aqui vale a média de uma.
+    const porSemana = e.plano.flatMap((d) => { const v = vezesNaSemana(d, semanasDo(e.plano)); return d.itens.map((i) => ({ ...i, s: i.s * v })) })
+    const plano = Object.entries(volume(porSemana)).filter(([m, n]) => m in MUSCULOS && n >= 3)
     const feito = volume(itens(antes))
     // O músculo que ficou mais para trás em relação ao plano.
     const fraco = plano.sort((a, b) => (feito[a[0]] ?? 0) / a[1] - (feito[b[0]] ?? 0) / b[1] || a[1] - b[1])[0]
     if (fraco) lista.push({ id: 'musculo', m: fraco[0], meta: Math.max(2, Math.round(fraco[1] * semanas * 0.8)) })
     const kg = antes.reduce((t, s) => t + kgDe(s), 0)
     if (kg * parte >= 500) lista.push({ id: 'kg', meta: Math.ceil((kg * parte * 1.05) / 100) * 100 })
-    else lista.push({ id: 'series', meta: Math.max(3, Math.round(e.plano.reduce((t, d) => t + d.itens.reduce((u, i) => u + i.s, 0), 0) * semanas * 0.8)) })
+    else lista.push({ id: 'series', meta: Math.max(3, Math.round(porSemana.reduce((t, i) => t + i.s, 0) * semanas * 0.8)) })
   }
   lista.push({ id: 'mobilidade', meta: Math.max(1, Math.round(4 * parte)) }, { id: 'tecnica', meta: Math.max(1, Math.round((e.aulas.length > 10 ? 6 : 4) * parte)) })
   return { mes, aulas: e.aulas.length, lista }

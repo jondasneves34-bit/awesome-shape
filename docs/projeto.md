@@ -123,3 +123,11 @@ Recursos inspirados no [openGym](https://github.com/DuarteSantos8/openGym). Ele 
 - **Fotos e vídeos:** no IndexedDB (`lib/midia.ts`), só no aparelho e fora do backup.
 - **Ficou de fora:** servidor próprio, relógio, widgets, saúde do celular, coach de IA e mapa por academia. Pedem app nativo ou servidor.
 - **Cartão do treino:** `src/ui/cartao.ts` desenha a imagem (story 1080×1920 ou feed 1080×1350) no próprio aparelho, com foto da câmera ou da galeria no fundo. Peso do corpo nunca aparece.
+
+## Trocar de modalidade e importar ficha (29/12/2026)
+
+- **Academia, Calistenia ou As duas:** seletor fixo na Casa (`src/ui/Modo.tsx`). Cada modalidade guarda plano, posição na fila, equipamento e dias (`guardados`), então ir e voltar não perde a evolução.
+- **Importar:** `#/importar` lê PDF, Word (.docx), Excel (.xlsx), CSV, texto, foto e link público do Google Sheets. `lib/arquivos.ts` vira linhas e colunas; `lib/ficha.ts` entende exercícios, séries, carga e calendário. Tudo no aparelho: os leitores de PDF e de foto são servidos por nós em `leitor/`, copiados de `node_modules` pelo `vite.config.ts`, e só baixam no primeiro uso. A pessoa confere antes de gravar.
+- **Calendário:** `quando` no `Dia` guarda [semana, dia da semana]; semana 0 é toda semana. O ciclo começa em `inicio` e, no fim, volta à primeira semana. Treino de dia fixo não anda na fila: o perdido aparece em Começar como "Repor". Aceita semanas escritas, abas, colunas, grade de mês, datas e "Dia 1" a "Dia 30". Datas passadas valem pelo dia da semana, a partir da semana atual.
+- **O plano em uso nunca some:** vai para a modalidade dele ou para Montados por você.
+- **Limites:** letra de mão, .doc e .xls antigos, e planilha privada. A carga da ficha só entra em exercício sem carga conhecida, e dali em diante quem manda é a progressão, não a carga escrita para cada semana.

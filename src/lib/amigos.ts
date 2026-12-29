@@ -132,7 +132,7 @@ export const enviarTreino = async (amigo: string, d: Dia) => {
   // Exercício criado pela pessoa não existe no aparelho do amigo.
   const itens = d.itens.filter((i) => !ex(i.ex).meu)
   if (!itens.length) throw new Error('Este treino só tem exercícios criados por você, que não existem no app do seu amigo.')
-  confere(await (await banco()).rpc('enviar_treino', { amigo, nome: d.nome, cor: d.cor, itens: itens.map(({ ex, s, lo, hi, r, rir }) => ({ ex, s, lo, hi, r, rir })) }))
+  confere(await (await banco()).rpc('enviar_treino', { amigo, nome: d.nome, cor: d.cor, itens: itens.map(({ ex, s, lo, hi, r, rir }) => ({ ex, s, lo: Math.min(600, lo), hi: Math.min(600, hi), r, rir })) }))
 }
 export const criarGrupo = async (nome: string, amigos: string[]) => { confere(await (await banco()).rpc('criar_grupo', { nome, amigos })) }
 export const convidarGrupo = async (grupo: string, amigo: string) => { confere(await (await banco()).rpc('convidar_grupo', { grupo, amigo })) }

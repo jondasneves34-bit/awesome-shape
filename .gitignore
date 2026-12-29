@@ -3,6 +3,7 @@ dist
 .cache
 public/data
 public/gifs
+public/leitor
 test-results
 playwright-report
 .vercel

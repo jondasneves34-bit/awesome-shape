@@ -6,6 +6,7 @@ import { andamento, TEXTO } from '../lib/desafios'
 import { minutosDe } from '../lib/plano'
 import { barraAtual, dataDe, diaSemana, somar } from '../lib/sequencia'
 import { Logo } from '../ui/Logo'
+import { TrocarModo } from '../ui/Modo'
 import { Botao, Barra, ir, longa, type Anilha } from '../ui/pecas'
 import { iniciar, opcoesDe } from './Comecar'
 import { Peso } from './Peso'
@@ -70,6 +71,7 @@ export function Casa({ usadas }: { usadas: number }) {
       </div>
       <Barra anilhas={anilhas} presilhas={e.presilhas} />
       {usadas > 0 && <p class="faixa-aviso" role="status">{usadas === 1 ? 'Uma presilha segurou o dia que você perdeu.' : `${usadas} presilhas seguraram os dias que você perdeu.`}</p>}
+      <TrocarModo />
       {e.ativa ? (
         <section class="dia"><h2>Treino em andamento</h2><p>{e.ativa.dia.nome}. Suas séries estão salvas.</p><Botao onClick={() => ir('/treino')}>Continuar treino</Botao></section>
       ) : feito ? (

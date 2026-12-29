@@ -15,3 +15,8 @@
 ## Inspiração
 
 Histórico editável, montagem da barra, recordes, semana leve, importação e fotos de progresso foram inspirados no [openGym](https://github.com/DuarteSantos8/openGym) (AGPL-3.0). Nenhum código, texto ou imagem dele foi usado.
+
+## Leitura de arquivos
+
+- [PDF.js](https://github.com/mozilla/pdf.js) (`pdfjs-dist`), Apache 2.0.
+- [Tesseract.js](https://github.com/naptha/tesseract.js) e `tesseract.js-core`, Apache 2.0. Dados de português: `@tesseract.js-data/por`, pacote MIT, a partir de [tessdata](https://github.com/tesseract-ocr/tessdata), Apache 2.0.
