@@ -439,7 +439,7 @@ test('tocar no corpo 3D aparece filtrando a lista', async ({ page }) => {
   await entrar(page)
   await page.getByRole('link', { name: 'Exercícios' }).click()
   await expect(page.locator('.boneco .corpo[data-fase=pronto]')).toBeVisible({ timeout: 20000 })
-  const c = page.locator('.boneco canvas')
+  const c = page.locator('.boneco .corpo canvas')
   const { width, height } = (await c.boundingBox())!
   await c.click({ position: { x: width * 0.46, y: height * 0.27 } })
   await expect(page.getByLabel('Músculo', { exact: true })).toHaveValue('Chest')
