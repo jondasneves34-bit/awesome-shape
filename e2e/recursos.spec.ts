@@ -201,6 +201,20 @@ test('fotos de progresso: guarda, compara e apaga', async ({ page }) => {
   await expect(page.locator('.fotos button')).toHaveCount(1)
 })
 
+test('compartilhar: os botões não saem do lugar enquanto a imagem é refeita', async ({ page }) => {
+  await page.addInitScript(() => { Object.assign(navigator, { canShare: () => true }) })
+  await abrir(page, { log: [supino(dia(0), 57.5)] }, '/compartilhar/0')
+  await expect(bt(page, 'Compartilhar')).toBeEnabled()
+  const alturas = await page.evaluate(async () => {
+    const botao = [...document.querySelectorAll<HTMLElement>('.fichas button')].find((x) => x.textContent === 'Cargas')!
+    const vistas = new Set<number>(), ate = performance.now() + 1500
+    vistas.add(Math.round(botao.getBoundingClientRect().top + scrollY))
+    botao.click()
+    while (performance.now() < ate) { await new Promise(requestAnimationFrame); vistas.add(Math.round(botao.getBoundingClientRect().top + scrollY)) }
+    return [...vistas]
+  })
+  expect(alturas).toHaveLength(1)
+})
 test('compartilhar: do fim do treino ao cartão com foto', async ({ page }) => {
   await page.addInitScript(() => { Object.assign(navigator, { canShare: () => true, share: async (x: ShareData) => { (window as unknown as { foi: unknown }).foi = [x.files![0].name, x.files![0].type, x.files![0].size > 20000] } }) })
   await abrir(page, { log: [supino(dia(1), 57.5)] }, '/plano/0')

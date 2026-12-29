@@ -28,6 +28,8 @@ export function Compartilhar({ i }: { i: number }) {
   const [enviando, envia] = useState(false)
   const [arquivo, mudaArquivo] = useState<File | null>(null)
   const tela = useRef<HTMLCanvasElement>(null)
+  // Não depende da imagem pronta: se o botão sumisse a cada ajuste, a tela pularia debaixo do dedo.
+  const compartilhavel = useMemo(() => !!navigator.canShare?.({ files: [new File(['x'], 'treino.jpg', { type: 'image/jpeg' })] }), [])
 
   const cartao = useMemo<Cartao | null>(() => {
     if (!s) return null
@@ -58,7 +60,6 @@ export function Compartilhar({ i }: { i: number }) {
 
   if (!s || !cartao) return <main><h1>Treino não encontrado</h1><a href="#/historico">Ver o histórico</a></main>
   const escolher = async (f: File) => { avisa(''); try { mudaFoto(await abrirFoto(f)); mudaPosicao(50) } catch { avisa('Não consegui abrir esta imagem. Tente uma foto JPEG ou PNG.') } }
-  const compartilhavel = !!arquivo && !!navigator.canShare?.({ files: [arquivo] })
   const mandar = async () => {
     try { await navigator.share({ files: [arquivo!] }) } catch (x) { if ((x as Error).name !== 'AbortError') avisa('O celular não abriu o compartilhamento. Salve a imagem e poste por ela.') }
   }
@@ -69,7 +70,7 @@ export function Compartilhar({ i }: { i: number }) {
       <h1>Mostre seu treino</h1>
       {aviso && <p class="faixa-aviso" role="status">{aviso}</p>}
       <canvas ref={tela} class={formato} role="img" aria-label={`Cartão: ${titulo} ${s.nome}. ${cartao.numeros.map(([v, m]) => `${v} ${m}`).join(', ')}.${cartao.recorde ? ` ${cartao.recorde}.` : ''} ${foto ? 'Com a sua foto no fundo.' : 'Fundo na cor do treino.'}`} />
-      {compartilhavel && <Botao onClick={() => void mandar()}>Compartilhar</Botao>}
+      {compartilhavel && <Botao disabled={!arquivo} onClick={() => void mandar()}>Compartilhar</Botao>}
       <Botao leve={compartilhavel} disabled={!arquivo} onClick={() => { baixar(arquivo!.name, 'image/jpeg', arquivo!); avisa('Imagem salva.') }}>Salvar imagem</Botao>
 
       <h2>Fundo</h2>
