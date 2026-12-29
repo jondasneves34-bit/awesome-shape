@@ -1,6 +1,9 @@
 import { defineConfig, devices } from '@playwright/test'
 import { chromium } from './scripts/navegador.mjs'
 
+// Os testes calculam datas fora do navegador: os dois lados precisam do mesmo fuso, senão falham à noite no servidor do GitHub.
+process.env.TZ = 'America/Sao_Paulo'
+
 export default defineConfig({
   testDir: 'e2e',
   // Poucos de cada vez: cada teste desenha 3D por software.
