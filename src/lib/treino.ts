@@ -45,6 +45,8 @@ export function depois(itens: Item[], feitas: Serie[][], i: number, pulados: num
   for (let k = i + 1; k <= b; k++) if (falta(k)) return { i: k, descansa: false }
   for (let k = a; k <= i; k++) if (falta(k)) return { i: k, descansa: true }
   for (let k = b + 1; k < itens.length; k++) if (falta(k)) return { i: k, descansa: true }
+  // Na lista dá para começar pelo meio: o que ficou para trás ainda conta.
+  for (let k = 0; k < a; k++) if (falta(k)) return { i: k, descansa: true }
   return null
 }
 

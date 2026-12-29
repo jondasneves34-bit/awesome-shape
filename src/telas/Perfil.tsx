@@ -3,9 +3,11 @@ import { useRef, useState } from 'preact/hooks'
 import { mudar, sequencia, useEstado, type Eu } from '../estado'
 import { criarConta, entrar, ligado, limparUsuario, linkDe, mostrarPerfil, temConta, usuarioValido, type Turma } from '../lib/amigos'
 import { fotoDePerfil } from '../lib/midia'
+import { chegou, useNuvem } from '../lib/nuvem'
 import { motivo, useTurma } from '../lib/turma'
 import { Avatar, useVisual, VISUAIS } from '../ui/Avatar'
 import { Botao, Folha, ir, Seletor } from '../ui/pecas'
+import { OutraConta } from '../ui/Recados'
 
 /** As três partes da área Perfil. */
 export function AbasPerfil({ atual }: { atual: 'perfil' | 'amigos' | 'ajustes' }) {
@@ -47,10 +49,10 @@ function EditarPerfil({ turma, pronto }: { turma: Turma | null | undefined; pron
 }
 
 /** Criar conta ou entrar. `antiga` é a conta sem senha, que só precisa escolher usuário. */
-export function FormConta({ faz, ocupado, antiga }: { faz: (f: () => Promise<string | void>) => Promise<boolean>; ocupado: boolean; antiga?: boolean }) {
+export function FormConta({ faz, ocupado, antiga, entrando }: { faz: (f: () => Promise<string | void>) => Promise<boolean>; ocupado: boolean; antiga?: boolean; /** Só o formulário de entrar, para quem está começando em outro aparelho. */ entrando?: boolean }) {
   const e = useEstado()
   const visual = useVisual()
-  const [novo, mudaNovo] = useState(true)
+  const [novo, mudaNovo] = useState(!entrando)
   const [nome, mudaNome] = useState(e.eu.nome)
   const [usuario, mudaU] = useState('')
   const [senha, mudaS] = useState('')
@@ -59,14 +61,15 @@ export function FormConta({ faz, ocupado, antiga }: { faz: (f: () => Promise<str
   const u = limparUsuario(usuario)
   const pode = usuarioValido(u) && (cria ? senha.length >= 8 && (antiga || nome.trim().length >= 2) : senha.length > 0)
   const enviar = () => void faz(async () => {
-    if (!cria) { await entrar(u, senha); return 'Você entrou. Seus treinos continuam guardados em cada aparelho.' }
+    if (!cria) { await entrar(u, senha); await chegou(); return 'Você entrou. Seu histórico já está aqui.' }
     // Quem cria conta começa sem mostrar números. Conta antiga mantém o que já tinha escolhido.
     if (!antiga) mudar(() => ({ comparar: false }))
     await criarConta({ apelido: antiga ? '' : nome.trim(), usuario: u, senha }, { ...e, comparar: !!antiga && e.comparar }, visual)
+    await chegou()
     return `Pronto, você é @${u}.`
   })
   return (<>
-    {!antiga && <Seletor rotulo="Conta" valor={novo ? 'criar' : 'entrar'} muda={(v) => mudaNovo(v === 'criar')} opcoes={[['criar', 'Criar conta'], ['entrar', 'Já tenho conta']]} />}
+    {!antiga && !entrando && <Seletor rotulo="Conta" valor={novo ? 'criar' : 'entrar'} muda={(v) => mudaNovo(v === 'criar')} opcoes={[['criar', 'Criar conta'], ['entrar', 'Já tenho conta']]} />}
     <form class="pilha" onSubmit={(x) => { x.preventDefault(); if (pode) enviar() }}>
       {cria && !antiga && <label class="campo"><span>Nome</span><input value={nome} maxLength={24} autocomplete="nickname" onInput={(x) => mudaNome(x.currentTarget.value)} /></label>}
       <label class="campo"><span>Usuário</span><input value={usuario} maxLength={21} autocomplete="username" autocapitalize="none" spellcheck={false} onInput={(x) => mudaU(x.currentTarget.value)} /></label>
@@ -74,6 +77,7 @@ export function FormConta({ faz, ocupado, antiga }: { faz: (f: () => Promise<str
       <label class="campo"><span>Senha</span><input {...({ type: ve ? 'text' : 'password' } as { type: 'password' })} value={senha} maxLength={72} autocomplete={cria ? 'new-password' : 'current-password'} autocapitalize="none" spellcheck={false} onInput={(x) => mudaS(x.currentTarget.value)} /></label>
       <button type="button" class="link" onClick={() => mostra(!ve)}>{ve ? 'Esconder senha' : 'Mostrar senha'}</button>
       {cria && <p class="miudo">Pelo menos 8 caracteres. Anote: sem e-mail na conta, não há como recuperar uma senha esquecida.</p>}
+      {cria && <p class="miudo">Seus treinos ficam guardados na conta. Dá para desligar em Ajustes, Conta.</p>}
       <Botao disabled={ocupado || !pode}>{antiga ? 'Salvar usuário e senha' : novo ? 'Criar conta' : 'Entrar'}</Botao>
     </form>
   </>)
@@ -83,7 +87,8 @@ export function FormConta({ faz, ocupado, antiga }: { faz: (f: () => Promise<str
 export const OQueSai = () => (
   <details class="miudo"><summary>O que sai do seu celular</summary>
     <p>Seu nome, usuário, foto ou visual, sua sequência, seu recorde, o dia do último treino e os treinos que você decidir enviar. Quem busca vê só nome, usuário e visual. O resto, só os amigos que você aceitou, quem está nos seus grupos e quem recebe um pedido seu.</p>
-    <p>Carga, repetições e tempo só saem se você ligar a comparação. Peso do corpo, dores e respostas de saúde nunca saem deste aparelho.</p>
+    <p>Seu histórico, suas cargas e seu plano, para abrir em outro celular. Ninguém além de você vê, e dá para desligar. Se você ligar as notificações, também a hora e o texto de cada aviso.</p>
+    <p>Seus amigos só veem carga, repetições e tempo se você ligar a comparação. Peso do corpo, dores e respostas de saúde nunca saem deste aparelho.</p>
     <p>Os dados ficam em um servidor da Supabase nos Estados Unidos. Apagar a conta apaga tudo de lá.</p>
   </details>
 )
@@ -105,6 +110,7 @@ export function Perfil() {
   const [tinha] = useState(() => ligado && temConta())
   const { turma, aviso, avisa, ocupado, faz } = useTurma(tinha)
   const [editando, edita] = useState(false)
+  const { situacao } = useNuvem()
   const usuario = turma?.eu.usuario
   const semConta = ligado && (turma === null || (turma === undefined && !tinha))
   const seguidos = sequencia(e).length
@@ -121,6 +127,7 @@ export function Perfil() {
         <Botao leve onClick={() => edita(true)}>Editar perfil</Botao>
         <dl class="numeros tres"><Numero n={seguidos}>{seguidos === 1 ? 'dia seguido' : 'dias seguidos'}</Numero><Numero n={e.recorde}>recorde</Numero><Numero n={treinos}>{treinos === 1 ? 'treino' : 'treinos'}</Numero></dl>
       </section>
+      {situacao === 'outra' && <OutraConta />}
       {turma && usuario && <section><h2>Chame alguém</h2><p>Quem abrir seu link cai direto no app e só confirma o pedido.</p><Botao onClick={() => void chamar(usuario, avisa)}>Compartilhar meu link</Botao></section>}
       {turma && !usuario && <section><h2>Escolha seu usuário</h2><p>Sua conta ainda é a antiga, presa a este navegador. Com usuário e senha, ela abre em qualquer aparelho, com os mesmos amigos.</p><FormConta antiga faz={faz} ocupado={ocupado} /></section>}
       {semConta && <section><h2>Treine com amigos</h2><p>Crie um usuário para adicionar amigos e disputar em grupo. O app continua funcionando sem conta.</p><FormConta faz={faz} ocupado={ocupado} /><OQueSai /></section>}

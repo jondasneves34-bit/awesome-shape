@@ -12,7 +12,7 @@ const supino = (d: string, kg: number) => ({ d, tipo: 'treino', nome: 'Empurrar'
 async function abrir(p: Page, x: object = {}, rota = '') {
   const perfil = { objetivo: 'musculo', modo: 'musculacao', nivel: 2, flexoes: 12, barras: 3, dias: [0, 1, 2, 3, 4, 5, 6], minutos: 60, equip: ['halter', 'barra', 'banco', 'rack', 'polia', 'maquina', 'barrafixa'], dores: [], restrito: false, sexo: 'male', hora: '18:00' }
   // Um estado como o de antes destes recursos: os campos novos precisam nascer sozinhos.
-  const e = { v: 1, perfil, plano: [{ nome: 'Empurrar', cor: 'vermelha', itens: [item('barbell-bench-press'), item('push-up')] }], prox: 0, meus: [], cargas: { 'barbell-bench-press': { kg: 60, falhas: 0 } }, log: [], seguros: [], presilhas: 0, recorde: 0, voltas: 0, aulas: [], ativa: null, ...x }
+  const e = { v: 1, perfil, plano: [{ nome: 'Empurrar', cor: 'vermelha', itens: [item('barbell-bench-press'), item('push-up')] }], prox: 0, meus: [], cargas: { 'barbell-bench-press': { kg: 60, falhas: 0 } }, log: [], seguros: [], presilhas: 0, recorde: 0, voltas: 0, aulas: [], ativa: null, vista: 'um', ...x }
   await p.goto('./')
   await p.evaluate((y) => localStorage.setItem('awesome-shape', JSON.stringify(y)), e)
   await p.goto(`./#${rota}`)
@@ -399,4 +399,56 @@ test('ícone de Exercícios segue o corpo escolhido, e a tela entra do lado da a
   await page.getByRole('link', { name: 'Plano', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Seu plano' })).toBeVisible()
   expect(await lado()).toBe('-1')
+})
+
+test('tela do treino: escolhe na primeira vez, segue pela lista fora de ordem e troca em Ajustes', async ({ page }) => {
+  const tres = [item('barbell-bench-press'), item('push-up'), item('barbell-curl')]
+  await abrir(page, { vista: undefined, plano: [{ nome: 'Empurrar', cor: 'vermelha', itens: tres }] })
+  await bt(page, 'Começar treino').click()
+  await expect(page.getByRole('heading', { name: 'Como você quer ver o treino?' })).toBeVisible()
+  const limpo = async () => {
+    for (const w of [320, 390]) { await page.setViewportSize({ width: w, height: 740 }); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0) }
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+      expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0].html}`)).toEqual([])
+      if (process.env.FOTOS) await page.screenshot({ path: `${process.env.FOTOS}/treino-${await page.locator('.em-lista').count() ? 'lista' : 'escolha'}-${colorScheme}.png`, fullPage: true })
+    }
+    expect(await page.locator('main button:visible').evaluateAll((l) => l.filter((b) => b.getBoundingClientRect().height < 43.5).map((b) => b.textContent))).toEqual([])
+  }
+  await limpo()
+  await bt(page, /^Lista inteira/).click()
+  await bt(page, 'Pular').click()
+  const linhas = page.locator('.lista-treino > li')
+  const agora = page.locator('.lista-treino [aria-current=step]')
+  await expect(linhas).toHaveCount(3)
+  await expect(agora.getByRole('heading')).toHaveText('Supino reto com barra')
+  await limpo()
+
+  // Começa pelo último: concluir a série descansa e segue nele, como na outra tela.
+  await linhas.nth(2).getByRole('button').click()
+  await expect(page.getByText(/^Série 1 de 2/)).toBeVisible()
+  for (let i = 0; i < 2; i++) { await page.getByLabel('quilos', { exact: true }).fill('10'); await bt(page, 'Concluir série').click(); await bt(page, 'Já descansei').click() }
+  await expect(linhas.nth(2)).toContainText('Feito')
+  await expect(page.getByText('1 de 3 feitos')).toBeVisible()
+  // O que ficou para trás ainda conta: volta ao primeiro, e pular leva ao segundo.
+  await expect(agora.getByRole('heading')).toHaveText('Supino reto com barra')
+  await bt(page, 'Pular').click()
+  await expect(linhas.nth(0)).toContainText('Pulado')
+  await expect(bt(page, 'Encerrar')).toBeVisible()
+  await bt(page, 'Concluir série').click()
+  await bt(page, 'Já descansei').click()
+  await expect(agora).toContainText('Série 2 de 2')
+
+  // Trocar no meio do treino não perde nada.
+  await bt(page, 'Sair').click()
+  await bt(page, 'Pausar e voltar depois').click()
+  await page.goto('./#/ajustes/treino')
+  await bt(page, 'Um por vez').click()
+  await page.goto('./#/treino')
+  await expect(page.locator('.lista-treino')).toHaveCount(0)
+  await expect(page.getByText(/^Série 2 de 2/)).toBeVisible()
+  await bt(page, 'Concluir série').click()
+  await expect(bt(page, 'Pronto')).toBeVisible()
+  expect((await ler(page)).log[0].ex.map((x: { s: unknown[] }) => x.s.length)).toEqual([1 + 1, 2])
+  expect((await ler(page)).vista).toBe('um')
 })

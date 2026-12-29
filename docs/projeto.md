@@ -79,9 +79,9 @@ Vite, TypeScript, Preact, three (player do TalkToFit), GSAP. Dados em armazename
 
 ## Limites conhecidos
 
-- Sem servidor não há notificação push. O lembrete diário será um evento recorrente para o calendário do celular.
+- Notificação precisa de conta e, no iPhone, do app na Tela de Início. Sem isso, resta o lembrete no calendário do celular.
 - Parada de mão, planche e front lever não existem em 3D nas bases; ficam fora.
-- Dados presos ao aparelho: trocar de celular exige o backup.
+- Sem conta, os dados ficam presos ao aparelho: trocar de celular exige o backup.
 - Não substitui profissional de educação física ou médico.
 
 ## Segunda rodada (28/12/2026)
@@ -102,11 +102,11 @@ Vite, TypeScript, Preact, three (player do TalkToFit), GSAP. Dados em armazename
 
 ## Amigos (Supabase)
 
-- Opcional. A conta tem usuário único e senha, sem e-mail, e abre em qualquer aparelho. Sem e-mail não há como recuperar senha esquecida; dá para trocá-la onde a pessoa estiver conectada. Só a conta vai para outro aparelho: o histórico de treinos continua local e se leva por backup.
+- Opcional. A conta tem usuário único e senha, sem e-mail, e abre em qualquer aparelho. Sem e-mail não há como recuperar senha esquecida; dá para trocá-la onde a pessoa estiver conectada. O histórico vai junto, como descrito em "Histórico na conta".
 - **Função `conta`** (`supabase/functions`): o app abre uma sessão anônima e a função grava o usuário e cria o login, com um e-mail montado do usuário que não existe (`.invalid`). O app não tem permissão de gravar `perfis.usuario`, para usuário e login nunca se separarem. Conta antiga, anônima, escolhe usuário e mantém os amigos.
 - **Busca:** pelo começo do usuário ou do nome, para quem tem conta. Mostra só nome, usuário e visual; a foto, a sequência e o código não. Quem sai da busca continua achável pelo link.
 - **Convite:** `#/amigo/usuario`. Quem ainda não respondeu as perguntas ou não tem conta passa por isso antes, e o convite espera em `awesome-shape-convite`. No iPhone, o link abre no Safari, e não no app instalado. O código antigo (`#/amigos/CODIGO`) ainda vale.
-- Vão ao servidor: nome, usuário, foto ou visual, sequência, recorde, até quando a sequência vale, dia do último treino e os treinos enviados. Peso do corpo, dores e saúde nunca vão.
+- Vão ao servidor: nome, usuário, foto ou visual, sequência, recorde, até quando a sequência vale, dia do último treino, os treinos enviados, a cópia do histórico (só a pessoa lê) e, com notificações ligadas, a hora e o texto de cada aviso. Peso do corpo, dores e saúde nunca vão.
 - **Comparar números** começa desligado. Ligado, envia um resumo (`src/lib/placar.ts`): dias, carga, repetições, tempo e recordes da semana e do mês, melhor série de até 40 exercícios e o último treino. Só vê quem também mostra, e o banco garante isso. Desligar apaga do servidor.
 - **Placar em grupo:** de 3 a 20 pessoas. Só se convida amigo, e cada um aceita antes de aparecer. Não há dono: qualquer membro chama amigos, qualquer um sai, e o grupo some quando esvazia. A medida inicial são os pontos (`pontosDe`): 40 pela sequência (cheio em 30 dias), 40 pela intensidade (cada série contra a melhor da própria pessoa, para força não decidir) e 20 pelo tempo médio por exercício (cheio de 3 a 8 minutos, para ninguém ganhar cortando descanso). Os números são declarados pelo app de cada um, sem prova.
 - `testes/banco.test.ts` roda as migrações e as regras de acesso num Postgres local (PGlite), sem tocar no servidor. Migração nova entra lá sozinha.
@@ -148,3 +148,24 @@ Recursos inspirados no [openGym](https://github.com/DuarteSantos8/openGym). Ele 
 - **Perfil:** botão no alto das cinco abas, com um ponto quando há pedido, treino ou convite à espera. Três partes: Perfil, Amigos e Ajustes, este em grupos que abrem (`#/ajustes/dados` já abre o grupo).
 - **Visuais:** `public/perfis`, gerados dos personagens 3D por `node scripts/perfis.mjs`. A foto própria vira um JPEG de 160 px guardado no perfil.
 - Espaço, contraste e um só destaque por tela seguem as regras comuns dos guias em [awesome-design-md](https://github.com/VoltAgent/awesome-design-md).
+
+## Histórico na conta (29/12/2026)
+
+- **O que vai:** treinos, cargas, plano, planos guardados, agenda, emblemas e preferências (`paraCopia`, em `src/lib/copia.ts`). Ficam no aparelho: peso do corpo, meta, dores, saúde, fotos, tema e o treino em andamento. Por isso, quem entra em um celular novo responde de novo só dores e saúde (`perfil.conferir`).
+- **Juntar:** comparação de três lados, com as marcas da última versão em comum (`awesome-shape-copia`). Treino feito em qualquer aparelho entra, apagado em um some no outro. O plano troca inteiro, nunca pela metade; se os dois mudaram, vale o aparelho em uso. No primeiro encontro vale o plano da conta, e o do aparelho vai para Montados por você.
+- **Gravar:** `guardar_copia` só aceita quem leu a última versão. Senão o app lê, junta e tenta de novo. Uma cópia que o app não entende (versão mais nova) não é tocada.
+- **Escolha:** conta nova nasce com a cópia ligada, dito no formulário. Quem já tinha conta decide em um recado na Casa, porque antes o app prometia não enviar. Desligar apaga do servidor e desliga nos outros aparelhos.
+- **Celular dividido:** treinos de outra conta não se misturam. O app pergunta e não envia nada até a resposta.
+
+## Notificações (29/12/2026)
+
+- **Quando:** hora do treino, última noite para salvar a sequência, saudade (3, 7, 15 e 30 dias, e chega), resumo de domingo e novidades de amigos. Cada tipo se desliga em Ajustes, Notificações.
+- **Tom:** a graça é com a barra, o sofá e o app. Nunca com o corpo, a força ou a falta de quem lê. Os textos do treino estão em `src/lib/avisos.ts`; os de amigos, na migração `copia_e_avisos`.
+- **Como:** o app monta a agenda do próximo mês supondo que a pessoa não treine (`planejar`) e manda para o servidor a cada mudança. O banco confere a fila a cada 5 minutos e chama a função `avisos`, que entrega. Quem já treinou no dia não é lembrado, e aviso com mais de 3 horas de atraso é descartado.
+- **Chaves:** a função `avisos` cria as próprias chaves na primeira chamada e as guarda em `avisos_chaves`, que o app não lê. Apagar essa tabela obriga todos a ligar as notificações de novo.
+- **Permissão:** o app nunca pergunta sozinho. O convite aparece na Casa depois do primeiro treino, uma vez.
+
+## Tela do treino (29/12/2026)
+
+- **Um por vez ou lista inteira** (`vista`): a pessoa escolhe no primeiro treino e troca em Ajustes, Treino. As duas usam o mesmo painel de séries (`Series`, em `Treino.tsx`).
+- **Na lista** dá para tocar em qualquer exercício e fazer fora de ordem. O que ficou para trás continua contando, e o app volta a ele no fim.

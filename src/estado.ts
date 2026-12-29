@@ -6,6 +6,7 @@ import type { Meta, Peso } from './lib/peso'
 import { avaliar, type Acao, type Carga, type Serie } from './lib/progresso'
 import { acertar, corrente, dataDe, marcar, type Premio } from './lib/sequencia'
 import { aliviar, FERRO, type Ferro } from './lib/treino'
+import { TODOS_AVISOS, type Avisos } from './lib/avisos'
 import { gerar, type Cor, type Dia, type Item, type Modo, type Perfil } from './lib/plano'
 
 export type Tipo = 'treino' | 'rapido' | 'mobilidade' | 'livre'
@@ -49,13 +50,18 @@ export interface Estado {
   /** Segunda-feira da semana 1, para plano com calendário. */
   inicio: string
   eu: Eu
+  /** Um exercício por vez ou a lista inteira. Vazio até a pessoa escolher, no primeiro treino. */
+  vista: Vista
+  /** Que notificações a pessoa quer. */
+  avisos: Avisos
 }
+export type Vista = '' | 'um' | 'lista'
 /** Nome e aparência da pessoa. `visual` nulo segue o corpo escolhido; `foto` vale mais que ele. */
 export interface Eu { nome: string; visual: number | null; foto: string }
 export interface Guardado { plano: Dia[]; prox: number; equip: string[]; trazido: boolean; dias: number[]; inicio: string }
 export type Tema = 'auto' | 'claro' | 'escuro'
 export const QUADROS = ['fogo', 'emblemas', 'desafios', 'atividade', 'musculos', 'tempo']
-const VAZIO: Estado = { v: 1, perfil: null, plano: [], prox: 0, meus: [], cargas: {}, log: [], seguros: [], presilhas: 0, recorde: 0, voltas: 0, aulas: [], ativa: null, agenda: {}, pesos: [], meta: null, desafios: null, quadros: QUADROS, tema: 'auto', ferro: FERRO, esforco: false, leve: null, proprios: [], comparar: false, trazido: false, guardados: {}, inicio: '', eu: { nome: '', visual: null, foto: '' } }
+const VAZIO: Estado = { v: 1, perfil: null, plano: [], prox: 0, meus: [], cargas: {}, log: [], seguros: [], presilhas: 0, recorde: 0, voltas: 0, aulas: [], ativa: null, agenda: {}, pesos: [], meta: null, desafios: null, quadros: QUADROS, tema: 'auto', ferro: FERRO, esforco: false, leve: null, proprios: [], comparar: false, trazido: false, guardados: {}, inicio: '', eu: { nome: '', visual: null, foto: '' }, vista: '', avisos: TODOS_AVISOS }
 const CHAVE = 'awesome-shape'
 
 export const FOTO = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/
@@ -78,6 +84,8 @@ export function validar(x: unknown): Estado | null {
   if (o.proprios && !(Array.isArray(o.proprios) && o.proprios.every((p) => /^meu-/.test(p?.id) && typeof p.n === 'string' && p.m in MUSCULOS && Array.isArray(p.eq) && ['carga', 'corpo', 'tempo'].includes(p.medida)))) return null
   const guardados = Object.values(o.guardados ?? {})
   if (!guardados.every((g) => Array.isArray(g?.plano) && Array.isArray(g.equip) && Array.isArray(g.dias) && Number.isInteger(g.prox) && g.prox >= 0)) return null
+  if (o.vista && !['um', 'lista'].includes(o.vista)) return null
+  if (o.avisos && (typeof o.avisos !== 'object' || Object.values(o.avisos).some((x) => typeof x !== 'boolean'))) return null
   if (o.inicio && !DATA.test(o.inicio)) return null
   if (o.eu && !(typeof o.eu.nome === 'string' && (o.eu.visual === null || (Number.isInteger(o.eu.visual) && o.eu.visual >= 0 && o.eu.visual < 12)) && (o.eu.foto === '' || FOTO.test(o.eu.foto)))) return null
   const seus = new Set((o.proprios ?? []).map((p) => p.id))
@@ -87,7 +95,7 @@ export function validar(x: unknown): Estado | null {
   if (!o.log.every((s) => DATA.test(s?.d) && Array.isArray(s.ex) && s.ex.every((e) => tem(e.id) && Array.isArray(e.s)))) return null
   if (o.perfil && !(Array.isArray(o.perfil.dias) && Array.isArray(o.perfil.equip) && Array.isArray(o.perfil.dores))) return null
   const ativa = o.ativa && { ...o.ativa, marca: o.ativa.marca ?? Date.now(), antes: o.ativa.antes ?? 0, gasto: o.ativa.gasto ?? o.ativa.dia.itens.map(() => 0) }
-  return { ...VAZIO, ...o, ativa }
+  return { ...VAZIO, ...o, ativa, avisos: { ...TODOS_AVISOS, ...o.avisos } }
 }
 
 function ler(): Estado {

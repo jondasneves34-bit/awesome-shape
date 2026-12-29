@@ -32,3 +32,20 @@ self.addEventListener('fetch', (e) => {
     return r
   })())
 })
+
+// Notificações. O iPhone cancela a inscrição de quem recebe e não mostra: mesmo sem entender a mensagem, algo aparece.
+self.addEventListener('push', (e) => {
+  let a = {}
+  try { a = e.data.json() } catch { /* mostra o texto padrão */ }
+  e.waitUntil(self.registration.showNotification(a.titulo || 'Awesome Shape', { body: a.texto || 'Sua barra tem novidades.', icon: './icones/192.png', badge: './icones/selo.png', tag: a.tipo === 'amigos' ? a.titulo : a.tipo || 'aviso', lang: 'pt-BR', data: { rota: /^\/[a-z]*$/.test(a.rota) ? a.rota : '/' } }))
+})
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  const { rota } = e.notification.data
+  e.waitUntil((async () => {
+    const [aberta] = (await self.clients.matchAll({ type: 'window' })).filter((c) => c.url.startsWith(self.registration.scope))
+    if (!aberta) return self.clients.openWindow(`${self.registration.scope}#${rota}`)
+    await aberta.focus()
+    aberta.postMessage({ rota })
+  })())
+})

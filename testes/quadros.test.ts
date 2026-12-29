@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import type { Estado, Sessao } from '../src/estado'
 import { previstos, regioes, semana, sugerir } from '../src/lib/agenda'
+import { TODOS_AVISOS } from '../src/lib/avisos'
 import { ex, MUSCULOS } from '../src/lib/base'
 import { andamento, criarMes, maiorCorrida } from '../src/lib/desafios'
 import { fadiga, forca, tempos, umaRep } from '../src/lib/numeros'
@@ -13,7 +14,7 @@ import { NOMES } from '../src/ui/Boneco'
 
 const H = '2026-12-28' // segunda
 const perfil: Perfil = { objetivo: 'musculo', modo: 'musculacao', nivel: 2, flexoes: 12, barras: 3, dias: [1, 3, 5], minutos: 60, equip: ['halter', 'barra', 'banco', 'rack', 'polia', 'maquina', 'barrafixa'], dores: [], restrito: false, sexo: 'male', hora: '18:00' }
-const estado = (x: Partial<Estado> = {}, p: Partial<Perfil> = {}): Estado => ({ v: 1, perfil: { ...perfil, ...p }, plano: gerar({ ...perfil, ...p }), prox: 0, meus: [], cargas: {}, log: [], seguros: [], presilhas: 0, recorde: 0, voltas: 0, aulas: [], ativa: null, agenda: {}, pesos: [], meta: null, desafios: null, quadros: [], tema: 'auto', ferro: FERRO, esforco: false, leve: null, proprios: [], comparar: false, trazido: false, guardados: {}, inicio: '', eu: { nome: '', visual: null, foto: '' }, ...x })
+const estado = (x: Partial<Estado> = {}, p: Partial<Perfil> = {}): Estado => ({ v: 1, perfil: { ...perfil, ...p }, plano: gerar({ ...perfil, ...p }), prox: 0, meus: [], cargas: {}, log: [], seguros: [], presilhas: 0, recorde: 0, voltas: 0, aulas: [], ativa: null, agenda: {}, pesos: [], meta: null, desafios: null, quadros: [], tema: 'auto', ferro: FERRO, esforco: false, leve: null, proprios: [], comparar: false, trazido: false, guardados: {}, inicio: '', eu: { nome: '', visual: null, foto: '' }, vista: '', avisos: TODOS_AVISOS, ...x })
 const sessao = (d: string, x: Partial<Sessao> = {}): Sessao => ({ d, tipo: 'treino', nome: 'Treino', cor: 'vermelha', min: 40, ex: [{ id: 'barbell-bench-press', s: [[8, 60], [8, 60]], t: 300 }], ...x })
 
 describe('semana do plano', () => {

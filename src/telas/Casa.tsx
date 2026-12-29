@@ -6,6 +6,7 @@ import { minutosDe } from '../lib/plano'
 import { barraAtual, dataDe, diaSemana, somar } from '../lib/sequencia'
 import { Logo } from '../ui/Logo'
 import { TrocarModo } from '../ui/Modo'
+import { Recados } from '../ui/Recados'
 import { Botao, Barra, ir, longa, type Anilha } from '../ui/pecas'
 import { iniciar, opcoesDe } from './Comecar'
 import { Peso } from './Peso'
@@ -87,6 +88,7 @@ export function Casa({ usadas }: { usadas: number }) {
           <a class="link" href="#/comecar">Outras opções para hoje</a>
         </section>
       )}
+      <Recados />
       <Desafios />
       <Peso />
     </main>

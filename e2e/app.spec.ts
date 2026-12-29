@@ -55,6 +55,8 @@ async function entrar(p: Page, o: { modo?: string; lugar?: RegExp; folga?: boole
   await bt(p, 'Continuar').click()
   await bt(p, 'Começar').click()
   await expect(p.getByRole('navigation', { name: 'Principal' })).toBeVisible()
+  // A escolha da tela do treino tem teste próprio, em recursos.
+  await com(p, { vista: 'um' })
   prontos.set(chave, await p.evaluate(() => localStorage.getItem('awesome-shape')!))
 }
 
@@ -310,7 +312,7 @@ test('todas as telas: sem corte lateral, toque de 44 px e acessíveis, no claro 
   test.setTimeout(180000)
   await entrar(page)
   await com(page, { log: passado(3, 2, 1), recorde: 30, quadros: ['fogo', 'emblemas', 'desafios', 'atividade', 'musculos', 'tempo', 'recordes', 'cargas', 'marcas', 'total', 'peso'], pesos: [{ d: dia(9), kg: 82 }, { d: dia(1), kg: 81 }], meta: { kg: 76, de: 82, d: dia(9) } })
-  const rotas = ['/', '/plano', '/plano/0', '/exercicios', '/ex/barbell-bench-press', '/ex/wall-push', '/ex/barbell-bench-press/entenda', '/comecar', '/estatistica', '/historico', '/historico/0', '/historico/novo', '/fotos', '/compartilhar/0', '/importar', '/perfil', '/ajustes', '/ajustes/treino', '/ajustes/dados', '/ajustes/sobre', '/perguntas']
+  const rotas = ['/', '/plano', '/plano/0', '/exercicios', '/ex/barbell-bench-press', '/ex/wall-push', '/ex/barbell-bench-press/entenda', '/comecar', '/estatistica', '/historico', '/historico/0', '/historico/novo', '/fotos', '/compartilhar/0', '/importar', '/perfil', '/ajustes', '/ajustes/treino', '/ajustes/avisos', '/ajustes/dados', '/ajustes/sobre', '/perguntas']
   for (const r of rotas) {
     await page.goto(`./#${r}`)
     await page.locator('main h1, main input').first().waitFor()

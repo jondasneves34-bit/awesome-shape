@@ -24,7 +24,11 @@ beforeAll(async () => {
   await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('teste.uid', true), '')::uuid $$;
     grant usage on schema auth, public to anon, authenticated; grant execute on function auth.uid() to anon, authenticated;
-    alter default privileges in schema public grant all on tables to anon, authenticated;`)
+    alter default privileges in schema public grant all on tables to anon, authenticated;
+    create schema net; create table net.chamadas (senha text);
+    create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds integer) returns bigint language sql as $$ insert into net.chamadas values (headers->>'x-senha') returning 1::bigint $$;
+    create schema cron; create table cron.job_run_details (end_time timestamptz); create table cron.tarefas (nome text, comando text);
+    create function cron.schedule(nome text, quando text, comando text) returns bigint language sql as $$ insert into cron.tarefas values (nome, comando) returning 1::bigint $$;`)
   for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync(`supabase/migrations/${f}`, 'utf8'))
   for (const [id, nome] of [[ANA, 'Ana'], [BIA, 'Bia'], [CAIO, 'Caio'], [DUDA, 'Duda'], [EVA, 'Eva']]) {
     await db.query('insert into auth.users values ($1)', [id])
@@ -73,6 +77,95 @@ test('conta: usuário único, busca, convite e o que cada um vê', async () => {
   for (const x of ['https://x.com/a.jpg', 'data:image/svg+xml;base64,AAAA', `data:image/jpeg;base64,${'A'.repeat(24000)}`]) await expect(foto(x)).rejects.toThrow(/check constraint/)
   for (const f of [`buscar_pessoas('bia')`, `ver_pessoa('@bia')`, 'pendencias()']) await expect(como(null, `select public.${f}`)).rejects.toThrow(/permission denied/)
   for (const f of [`quem_e('@bia')`, 'cartao(p) from public.perfis p']) await expect(como(ANA, `select public.${f}`)).rejects.toThrow(/permission denied/)
+})
+
+test('cópia do histórico: só a dona lê, e gravar por cima do que não leu é recusado', async () => {
+  const guarda = (q: string | null, d: string | null, lida: number) => como(q, 'select public.guardar_copia($1, $2) v', [d, lida]).then((r) => r[0].v)
+  const le = (q: string) => como(q, 'select id, dados, versao from public.copias')
+  expect(await guarda(ANA, 'um', 0)).toBe(1)
+  await expect(guarda(ANA, 'dois', 0)).rejects.toThrow('copia_mudou')
+  expect(await guarda(ANA, 'dois', 1)).toBe(2)
+  await expect(guarda(ANA, 'tres', 1)).rejects.toThrow('copia_mudou')
+  expect(await le(ANA)).toEqual([{ id: ANA, dados: 'dois', versao: 2 }])
+  // Bia é amiga de Ana e mesmo assim não vê.
+  expect(await le(BIA)).toEqual([])
+  for (const sql of [`update public.copias set dados = 'x'`, `insert into public.copias (id) values ('${BIA}')`, 'delete from public.copias']) await expect(como(BIA, sql)).rejects.toThrow(/permission denied/)
+  await expect(guarda(null, 'x', 0)).rejects.toThrow(/permission denied/)
+  await expect(guarda(ANA, 'x'.repeat(4000001), 2)).rejects.toThrow('copia_grande')
+  // Desligar apaga o conteúdo e avisa os outros aparelhos pela versão.
+  expect(await guarda(ANA, null, 2)).toBe(3)
+  expect((await le(ANA))[0].dados).toBeNull()
+})
+
+test('notificações: aparelho, agenda, novidades de amigos e entrega sem repetir', async () => {
+  const CH = 'B'.repeat(87), SE = 'a'.repeat(22)
+  const registra = (q: string, x: string, amigos = true, fuso = 'America/Sao_Paulo') => como(q, 'select public.registrar_aparelho($1, $2, $3, $4, $5)', [x.startsWith('http') ? x : `https://fcm.googleapis.com/fcm/send/${x}`, CH, SE, fuso, amigos])
+  const entrega = () => db.query<Linha>('select * from public.pegar_avisos()').then((r) => r.rows)
+  const agenda = (q: string, l: object[]) => como(q, 'select public.agendar_avisos($1)', [JSON.stringify(l)])
+  const aviso = (x: object = {}) => ({ tipo: 'treino', dia: null, quando: new Date(Date.now() + 60000).toISOString(), titulo: 'Oi', texto: 'Bora', rota: '/comecar', ...x })
+  const passa = (min: number) => db.query(`update public.avisos set quando = quando - make_interval(mins => $1) where enviado_em is null`, [min])
+
+  // O servidor nunca chama um endereço que não seja de notificação.
+  for (const x of ['https://exemplo.com/x', 'http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.mal.com/x', 'https://mal.com/web.push.apple.com/', 'https://127.0.0.1/']) await expect(registra(DUDA, x), x).rejects.toThrow(/check constraint/)
+  await registra(DUDA, 'https://web.push.apple.com/abc')
+  await como(DUDA, `select public.esquecer_aparelho('https://web.push.apple.com/abc')`)
+  await expect(registra(DUDA, 'd', true, 'Marte/Base')).rejects.toThrow(/time zone/)
+
+  // Sem aparelho, a agenda não fica guardada.
+  await agenda(ANA, [aviso()])
+  expect((await db.query('select * from public.avisos where pessoa = $1', [ANA])).rows).toEqual([])
+  await registra(ANA, 'ana')
+  await registra(ANA, 'ana')
+  expect((await entrega()).map((x) => [x.tipo, x.endereco])).toEqual([['teste', 'https://fcm.googleapis.com/fcm/send/ana']])
+  expect((await db.query('select senha from net.chamadas')).rows.length).toBeGreaterThan(0)
+
+  // Refazer a agenda troca a anterior.
+  await agenda(ANA, [aviso({ titulo: 'Velho' })])
+  await agenda(ANA, [aviso({ titulo: 'Novo' }), aviso({ titulo: 'Falso', tipo: 'amigos' }), aviso({ titulo: 'Longe', quando: '2099-01-01' })])
+  expect(await entrega()).toEqual([])
+  await passa(2)
+  expect((await entrega()).map((x) => x.titulo)).toEqual(['Novo'])
+  expect(await entrega()).toEqual([])
+  await expect(agenda(ANA, [aviso({ rota: 'https://mal.com' })])).rejects.toThrow(/check constraint/)
+  await expect(agenda(ANA, Array.from({ length: 41 }, () => aviso()))).rejects.toThrow('lista_invalida')
+
+  // Já treinou naquele dia, ou o servidor ficou parado: não entrega.
+  await como(ANA, `update public.perfis set treinou_em = '2026-12-30' where id = $1`, [ANA])
+  await agenda(ANA, [aviso({ dia: '2026-12-30', titulo: 'Feito' }), aviso({ dia: '2026-12-31', titulo: 'Falta' })])
+  await passa(2)
+  expect((await entrega()).map((x) => x.titulo)).toEqual(['Falta'])
+  await agenda(ANA, [aviso()])
+  await passa(300)
+  expect(await entrega()).toEqual([])
+
+  // Novidade de amigo: uma por dia da mesma pessoa, entre 8 h e 22 h, só para quem quer.
+  const fila = (q: string) => db.query<Linha>(`select titulo, extract(hour from quando at time zone 'America/Sao_Paulo')::int h from public.avisos where pessoa = $1 and tipo = 'amigos' order by id`, [q]).then((r) => r.rows)
+  const pede = () => como(EVA, 'select public.pedir_amizade($1)', ['@ana.forte'])
+  await pede()
+  await db.query('delete from public.amizades where de = $1', [EVA])
+  await pede()
+  expect((await fila(ANA)).map((x) => x.titulo)).toEqual(['Eva quer treinar com você'])
+  for (const x of await fila(ANA)) { expect(x.h).toBeGreaterThanOrEqual(8); expect(x.h).toBeLessThan(22) }
+  await registra(EVA, 'eva')
+  await como(ANA, 'update public.amizades set aceita = true where de = $1', [EVA])
+  expect((await fila(EVA)).map((x) => x.titulo)).toEqual(['Ana aceitou seu pedido'])
+  await registra(EVA, 'eva', false)
+  await como(ANA, `select public.enviar_treino($1, 'Peito', 'azul', '[]')`, [EVA])
+  expect(await fila(EVA)).toHaveLength(1)
+  await como(EVA, `select public.enviar_treino($1, 'Peito', 'azul', '[]')`, [ANA])
+  expect((await fila(ANA)).map((x) => x.titulo)).toContain('Eva mandou um treino para você')
+
+  // O aparelho que troca de conta deixa de receber os avisos da anterior.
+  await registra(EVA, 'ana')
+  expect((await db.query<Linha>(`select pessoa from public.aparelhos where endereco like '%/ana'`)).rows).toEqual([{ pessoa: EVA }])
+  for (const t of ['aparelhos', 'avisos', 'avisos_chaves']) await expect(como(ANA, `select * from public.${t}`)).rejects.toThrow(/permission denied/)
+  for (const f of ['pegar_avisos()', 'acordar_avisos()', `avisar('${ANA}', '${EVA}', 'a', 'b')`, 'limpar_avisos()']) await expect(como(ANA, `select public.${f}`)).rejects.toThrow(/permission denied/)
+  await expect(como(null, 'select public.chave_avisos()')).rejects.toThrow(/permission denied/)
+  // Os comandos agendados existem e rodam.
+  for (const { comando } of (await db.query<{ comando: string }>('select comando from cron.tarefas')).rows) await db.exec(comando)
+  await db.query('delete from public.amizades where $1 in (de, para)', [EVA])
+  await db.query('delete from public.treinos')
+  await db.query('update public.perfis set treinou_em = null')
 })
 
 test('números: só entre amigos aceitos, só para quem também mostra, e cada um mexe nos seus', async () => {

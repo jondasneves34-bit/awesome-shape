@@ -1,6 +1,6 @@
 # Awesome Shape
 
-Treino de musculação e calistenia no celular: plano montado a partir de algumas perguntas, treino guiado com demonstração em 3D, e uma barra que ganha uma anilha a cada dia cumprido. Funciona sem internet e guarda treinos, medidas e respostas de saúde só no aparelho. Quem quiser cria uma conta, com usuário e senha e sem e-mail, para ver sequências, trocar treinos e, se quiser, comparar números e disputar um placar em grupo.
+Treino de musculação e calistenia no celular: plano montado a partir de algumas perguntas, treino guiado com demonstração em 3D, e uma barra que ganha uma anilha a cada dia cumprido. Funciona sem internet e, sem conta, guarda tudo só no aparelho. Quem quiser cria uma conta, com usuário e senha e sem e-mail, para levar o histórico a outro celular, receber notificações, trocar treinos com amigos e disputar um placar em grupo. Peso do corpo, dores e respostas de saúde nunca saem do aparelho.
 
 ## Rodar
 
@@ -34,6 +34,8 @@ Todo envio para `main` publica na Vercel (`vercel.json`), em https://awesome-sha
 | Peso e meta | `src/lib/peso.ts` |
 | Fadiga, força e tempos da Estatística | `src/lib/numeros.ts` |
 | Emblemas | `src/estado.ts` |
+| Histórico na conta | `src/lib/copia.ts` (junta) e `src/lib/nuvem.ts` (envia) |
+| Textos e horários das notificações | `src/lib/avisos.ts` |
 | Mapa de músculos do corpo 3D (gerado) | `scripts/mapa.mjs` |
 | Textos do "Entenda" | `src/data/familias.ts` |
 | Tradução dos erros comuns | `src/data/erros.ts` |

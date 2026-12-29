@@ -16,6 +16,8 @@ export interface Perfil {
   dores: Dor[]
   /** Triagem de saúde pediu avaliação: só mobilidade leve. */
   restrito: boolean
+  /** O plano veio da conta, que não guarda dores nem saúde: falta perguntar. */
+  conferir?: boolean
   sexo: Sexo
   hora: string
 }

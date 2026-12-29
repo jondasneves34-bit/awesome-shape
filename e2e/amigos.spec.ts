@@ -15,8 +15,10 @@ const TREINO = { nome: 'Peito da Bia', cor: 'vermelha', itens: [{ ex: 'push-up',
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type E = any
 /** Servidor de mentira, só com o que o app usa. As regras de acesso são testadas no banco de verdade. */
-async function servidor(p: Page) {
-  const b = { /** Quem está na busca. */ gente: [pessoa(CAIO, 'Caio', 'CAIOCAIOCA', 9)], perfis: [] as ReturnType<typeof pessoa>[], amizades: [] as { de: string; para: string; aceita: boolean; criada_em: string }[], treinos: [] as object[], numeros: [] as { id: string; dados: object }[], grupos: [] as E[], pedidosDeGrupo: [] as [string, E][], semPlacar: false, senha: '', recebidos: [] as unknown[], fora: false }
+type Servidor = Awaited<ReturnType<typeof servidor>>
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function servidor(p: Page, mesmo?: any) {
+  const b = mesmo ?? { copia: null as { dados: string | null; versao: number } | null, agenda: [] as E[], aparelhos: [] as E[], /** Quem está na busca. */ gente: [pessoa(CAIO, 'Caio', 'CAIOCAIOCA', 9)], perfis: [] as ReturnType<typeof pessoa>[], amizades: [] as { de: string; para: string; aceita: boolean; criada_em: string }[], treinos: [] as object[], numeros: [] as { id: string; dados: object }[], grupos: [] as E[], pedidosDeGrupo: [] as [string, E][], semPlacar: false, senha: '', recebidos: [] as unknown[], fora: false }
   await p.route(/supabase\.co\//, async (r) => {
     if (b.fora) return r.abort()
     const q = r.request()
@@ -41,6 +43,16 @@ async function servidor(p: Page) {
     const cartao = (x: ReturnType<typeof pessoa>) => { const a = b.amizades.find((y) => [y.de, y.para].includes(x.id)); return { id: x.id, apelido: x.apelido, usuario: x.usuario, visual: x.visual, relacao: x.id === EU ? 'eu' : !a ? null : a.aceita ? 'amigos' : a.de === EU ? 'enviado' : 'recebido' } }
     if (rota.endsWith('/rpc/buscar_pessoas')) return json(b.gente.filter((x) => x.usuario!.startsWith(corpo.termo)).map(cartao))
     if (rota.endsWith('/rpc/ver_pessoa')) { const x = [...b.gente, ...b.perfis].find((y) => `@${y.usuario}` === corpo.chave || y.codigo === corpo.chave); return json(x ? cartao(x) : null) }
+    if (rota.endsWith('/copias')) return json(b.copia ? [b.copia] : [])
+    if (rota.endsWith('/rpc/guardar_copia')) {
+      if (corpo.lida !== (b.copia?.versao ?? 0)) return json({ code: 'P0001', message: 'copia_mudou' }, 400)
+      b.copia = { dados: corpo.novos, versao: corpo.lida + 1 }
+      return json(b.copia.versao)
+    }
+    if (rota.endsWith('/rpc/agendar_avisos')) { b.agenda = corpo.lista; return r.fulfill({ status: 204, headers: cab }) }
+    if (rota.endsWith('/rpc/chave_avisos')) return json('BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM')
+    if (rota.endsWith('/rpc/registrar_aparelho')) { b.aparelhos = [corpo]; return r.fulfill({ status: 204, headers: cab }) }
+    if (rota.endsWith('/rpc/esquecer_aparelho')) { b.aparelhos = []; return r.fulfill({ status: 204, headers: cab }) }
     if (rota.endsWith('/rpc/pendencias')) return json(b.amizades.filter((a) => a.para === EU && !a.aceita).length + b.treinos.length)
     if (rota.endsWith('/logout')) return r.fulfill({ status: 204, headers: cab })
     if (rota.endsWith('/rpc/pedir_amizade')) {
@@ -49,7 +61,7 @@ async function servidor(p: Page) {
       return json('pedido')
     }
     if (rota.endsWith('/rpc/enviar_treino')) { b.recebidos.push(corpo); return r.fulfill({ status: 204, headers: cab }) }
-    if (rota.endsWith('/rpc/apagar_conta')) { b.perfis = []; b.amizades = []; return r.fulfill({ status: 204, headers: cab }) }
+    if (rota.endsWith('/rpc/apagar_conta')) { b.perfis = []; b.amizades = []; b.copia = null; return r.fulfill({ status: 204, headers: cab }) }
     if (/numeros$|_grupos?$/.test(rota) && b.semPlacar) return json({ code: rota.includes('rpc') ? 'PGRST202' : 'PGRST205', message: 'not found' }, 404)
     if (rota.endsWith('/rpc/meus_grupos')) return json(b.grupos)
     if (/_grupo$/.test(rota)) {
@@ -124,6 +136,7 @@ test('conta: usuário único, sair, entrar, trocar senha e apagar', async ({ pag
   await page.getByLabel('Senha', { exact: true }).fill('outra-senha')
   await bt(page, 'Entrar').click()
   await expect(page.getByRole('status')).toContainText('Você entrou')
+  await expect.poll(() => b.copia?.dados).toContain('Meu peito')
 
   await page.goto('./#/ajustes/conta')
   await bt(page, 'Apagar conta').click()
@@ -364,4 +377,131 @@ test('servidor ainda sem o placar: amigos continuam funcionando', async ({ page 
   await criar(page)
   await expect(page.getByRole('heading', { name: 'Seus amigos' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Novo grupo' })).toBeHidden()
+})
+
+const local = (p: Page): Promise<E> => p.evaluate(() => JSON.parse(localStorage.getItem('awesome-shape')!))
+const gravado = (b: Servidor): E => JSON.parse(b.copia?.dados ?? 'null')
+const treinar = (p: Page, nome: string) => p.evaluate(([d, n]) => { const e = JSON.parse(localStorage.getItem('awesome-shape')!); e.log.push({ d, tipo: 'treino', nome: n, cor: 'azul', min: 30, ex: [{ id: 'push-up', s: [[12, 0]] }] }); localStorage.setItem('awesome-shape', JSON.stringify(e)) }, [hoje, nome])
+
+test('histórico na conta: outro celular entra, responde só dores e saúde, e os dois se juntam', async ({ page, browser }) => {
+  const b = await servidor(page)
+  await abrir(page, '/perfil')
+  await page.evaluate(() => { const e = JSON.parse(localStorage.getItem('awesome-shape')!); e.plano = [{ nome: 'Plano da Ana', cor: 'azul', itens: [{ ex: 'push-up', s: 3, lo: 8, hi: 12, r: 90, rir: 2 }] }]; e.pesos = [{ d: '2026-12-01', kg: 83.7 }]; localStorage.setItem('awesome-shape', JSON.stringify(e)) })
+  await treinar(page, 'Primeiro')
+  await page.reload()
+  await criar(page)
+  await expect.poll(() => gravado(b)?.log.length).toBe(1)
+  for (const x of ['83.7', 'punho']) expect(b.copia!.dados).not.toContain(x)
+
+  const outro = await browser.newContext({ serviceWorkers: 'block' })
+  const p2 = await outro.newPage()
+  await servidor(p2, b)
+  await p2.goto('./')
+  await bt(p2, 'Já tenho conta').click()
+  await p2.getByLabel('Usuário', { exact: true }).fill('ana.forte')
+  await p2.getByLabel('Senha', { exact: true }).fill('segredo-1')
+  await bt(p2, 'Entrar').click()
+  await expect(p2.getByText(/^Seu histórico chegou/)).toBeVisible()
+  await bt(p2, 'Continuar').click()
+  await p2.getByText('Nenhum destes').click()
+  await bt(p2, 'Continuar').click()
+  await expect(p2.getByRole('heading', { name: '1 dia seguido' })).toBeVisible()
+  expect(await local(p2)).toMatchObject({ log: [{ nome: 'Primeiro' }], plano: [{ nome: 'Plano da Ana' }], pesos: [], perfil: { dores: [], restrito: false } })
+
+  // Cada um treina sem saber do outro.
+  await treinar(p2, 'Do segundo')
+  await p2.reload()
+  await expect.poll(() => gravado(b).log.length).toBe(2)
+  await treinar(page, 'Do primeiro')
+  await page.reload()
+  await expect.poll(() => gravado(b).log.length).toBe(3)
+  expect((await local(page)).log.map((x: E) => x.nome).sort()).toEqual(['Do primeiro', 'Do segundo', 'Primeiro'])
+  expect((await local(page)).pesos).toHaveLength(1)
+
+  // Desligar apaga do servidor, e o outro aparelho para de enviar.
+  page.on('dialog', (d) => void d.accept())
+  await page.goto('./#/ajustes/conta')
+  await expect(page.getByText(/^Em dia desde/)).toBeVisible()
+  await page.getByLabel('Guardar histórico na conta').click()
+  await expect(page.getByRole('status')).toContainText('A cópia foi apagada')
+  expect(b.copia!.dados).toBeNull()
+  await p2.reload()
+  await p2.goto('./#/ajustes/conta')
+  await expect(p2.getByLabel('Guardar histórico na conta')).not.toBeChecked()
+  expect((await local(p2)).log).toHaveLength(2)
+  expect(b.copia!.dados).toBeNull()
+  await outro.close()
+})
+
+test('quem já tinha conta decide antes de o histórico sair do celular', async ({ page }) => {
+  const b = await servidor(page)
+  await abrir(page)
+  await criar(page)
+  await page.evaluate(() => localStorage.removeItem('awesome-shape-copia'))
+  b.copia = null
+  await page.goto('./#/')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Seu histórico agora cabe na conta' })).toBeVisible()
+  await page.waitForTimeout(2500)
+  expect(b.copia).toBeNull()
+  await bt(page, 'Guardar na conta').click()
+  await expect(page.getByRole('heading', { name: 'Seu histórico agora cabe na conta' })).toBeHidden()
+  await expect.poll(() => gravado(b)?.meus.length).toBe(1)
+})
+
+test('treinos de outra conta não se misturam sem a pessoa dizer', async ({ page }) => {
+  const b = await servidor(page)
+  await abrir(page, '/perfil')
+  await treinar(page, 'Da outra')
+  await page.reload()
+  await criar(page)
+  await expect.poll(() => gravado(b)?.log.length).toBe(1)
+  await page.evaluate(() => { const g = JSON.parse(localStorage.getItem('awesome-shape-copia')!); localStorage.setItem('awesome-shape-copia', JSON.stringify({ ...g, dono: 'outra-pessoa' })) })
+  b.copia = { dados: JSON.stringify({ ...gravado(b), log: [], meus: [] }), versao: 7 }
+  const antes = b.copia.dados
+  page.on('dialog', (d) => void d.accept())
+  await page.goto('./#/')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'De quem são estes treinos?' })).toBeVisible()
+  expect(b.copia.dados).toBe(antes)
+  await bt(page, 'São de outra pessoa: tirar daqui').click()
+  await expect(page.getByText(/^Seu histórico chegou/)).toBeVisible()
+  expect((await local(page)).log).toEqual([])
+})
+
+test('notificações: liga na Casa, agenda os avisos, escolhe quais e desliga', async ({ page }) => {
+  // O serviço de notificação do navegador, de mentira.
+  await page.addInitScript(() => {
+    let inscrito: object | null = null
+    const nova = () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/x', toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } }), unsubscribe: async () => { inscrito = null; return true } })
+    const reg = { pushManager: { getSubscription: async () => inscrito, subscribe: async (o: { applicationServerKey: Uint8Array }) => { if (o.applicationServerKey.length !== 65) throw new Error('chave'); return (inscrito = nova()) } } }
+    const w = window as unknown as Record<string, unknown>
+    w.PushManager ??= class {}
+    w.Notification = { permission: localStorage.getItem('pode') ?? 'default', requestPermission: async () => { localStorage.setItem('pode', 'granted'); (w.Notification as { permission: string }).permission = 'granted'; return 'granted' } }
+    Object.defineProperty(navigator, 'serviceWorker', { value: { ready: Promise.resolve(reg), getRegistration: async () => reg, register: async () => reg, addEventListener: () => {}, controller: null } })
+  })
+  const b = await servidor(page)
+  await abrir(page)
+  await criar(page)
+  await treinar(page, 'Hoje')
+  await page.goto('./#/')
+  await page.reload()
+  await bt(page, 'Ligar notificações').click()
+  await expect(page.getByRole('heading', { name: 'Posso cutucar você?' })).toBeHidden()
+  expect(b.aparelhos).toMatchObject([{ fuso: 'America/Sao_Paulo', amigos: true }])
+  await expect.poll(() => b.agenda.map((a: E) => a.tipo)).toContain('volta')
+  expect(b.agenda.some((a: E) => a.dia === hoje)).toBe(false)
+
+  await page.goto('./#/ajustes/avisos')
+  await page.getByLabel(/^Saudade/).click()
+  await expect.poll(() => b.agenda.map((a: E) => a.tipo)).not.toContain('volta')
+  await page.getByRole('checkbox', { name: /^Amigos/ }).click()
+  await expect.poll(() => b.aparelhos[0].amigos).toBe(false)
+  for (const tema of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: tema, reducedMotion: 'reduce' })
+    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0].html}`)).toEqual([])
+  }
+  await bt(page, 'Desligar neste aparelho').click()
+  await expect(page.getByRole('status')).toContainText('desligadas neste aparelho')
+  expect(b.aparelhos).toEqual([])
 })

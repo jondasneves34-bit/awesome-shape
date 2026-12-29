@@ -54,8 +54,26 @@ export function Treino() {
   if (fim) return <Final fim={fim} />
   if (!e.ativa) { ir('/'); return null }
   const acabar = () => { const f = concluir(); if (f) mudaFim(f); else ir('/') }
+  if (!e.vista && e.ativa.tipo !== 'mobilidade') return <EscolheVista cor={e.ativa.dia.cor} />
   if (e.ativa.aquece.length) return <Aquecer lista={e.ativa.aquece} cor={e.ativa.dia.cor} />
   return <Series acabar={acabar} />
+}
+
+export const VISTAS = [['um', 'Um por vez', 'Só o exercício do momento, com a demonstração em 3D'], ['lista', 'Lista inteira', 'Todos os exercícios na tela, e o do momento aberto']] as const
+/** Aparece só no primeiro treino. O cronômetro começa depois da escolha. */
+function EscolheVista({ cor }: { cor: Cor }) {
+  const escolher = (vista: 'um' | 'lista') => { mudar(() => ({ vista })); mudarAtiva(() => ({ marca: Date.now() })) }
+  return (
+    <main class={`treino escolhe-vista ${cor}`}>
+      <section class="painel">
+        <h1>Como você quer ver o treino?</h1>
+        <div class="opcoes">{VISTAS.map(([v, n, d]) => <button key={v} onClick={() => escolher(v)}>
+          <svg viewBox="0 0 48 64" aria-hidden="true">{v === 'um' ? <><rect x="4" y="4" width="40" height="34" rx="5" /><rect x="4" y="44" width="40" height="16" rx="5" class="forte" /></> : <><rect x="4" y="4" width="40" height="8" rx="4" /><rect x="4" y="17" width="40" height="22" rx="5" class="forte" /><rect x="4" y="44" width="40" height="7" rx="3.5" /><rect x="4" y="55" width="40" height="7" rx="3.5" /></>}</svg>
+          <b>{n}</b><span>{d}</span></button>)}</div>
+        <p class="miudo">Nas duas você marca as séries do mesmo jeito. Dá para trocar quando quiser em Ajustes, Treino.</p>
+      </section>
+    </main>
+  )
 }
 
 /** Tempo de treino desde o play. */
@@ -115,6 +133,9 @@ function Series({ acabar }: { acabar: () => void }) {
   const sugerida = a.leve ? cargaLeve(guardada) : guardada
   const falta = useFalta(a.descansoAte, () => { apito(); mudarAtiva(() => ({ descansoAte: 0 })) })
   const ref = useRef<HTMLElement>(null)
+  const lista = est.vista === 'lista'
+  const [demo, mostraDemo] = useState(false)
+  const chegou = useRef(false)
 
   // Antes de pintar: depois disso, apagaria o que a pessoa já digitou.
   useLayoutEffect(() => {
@@ -127,8 +148,21 @@ function Series({ acabar }: { acabar: () => void }) {
     if (!calmo()) gsap.from('.treino .painel > *', { y: 18, autoAlpha: 0, duration: 0.3, stagger: 0.04, ease: 'expo.out', clearProps: 'all' })
   }, [a.i, a.descansoAte > 0])
 
-  const ultimo = a.i === a.dia.itens.length - 1
-  const vaPara = (i: number) => (i < a.dia.itens.length ? mudarAtiva((x) => ({ ...contar(x), i, descansoAte: 0, pulados: [...(x.pulados ?? []).filter((k) => k !== i), ...(i > x.i ? [x.i] : [])] })) : acabar())
+  // Na lista, o exercício do momento vem para o alto da tela. Ao abrir, só se ele não for o primeiro.
+  useLayoutEffect(() => {
+    if (!lista) return
+    mostraDemo(false)
+    if (chegou.current || a.i > 0) ref.current!.querySelector('[aria-current=step]')?.scrollIntoView({ block: 'start', behavior: calmo() ? 'auto' : 'smooth' })
+    chegou.current = true
+  }, [a.i, lista])
+
+  const pulando = [...(a.pulados ?? []).filter((k) => k !== a.i), a.i]
+  // Na lista dá para fazer fora de ordem: pular leva ao que ainda falta, mesmo que esteja acima.
+  const depoisDePular = lista ? depois(a.dia.itens, a.feitas, a.i, pulando)?.i ?? a.dia.itens.length : a.i + 1
+  const ultimo = depoisDePular >= a.dia.itens.length
+  const vaPara = (i: number) => (i < a.dia.itens.length ? mudarAtiva((x) => ({ ...contar(x), i, descansoAte: 0, pulados: [...pulando.filter((k) => k !== i)] })) : acabar())
+  /** Abre um exercício sem marcar o atual como pulado. */
+  const abrir = (i: number) => mudarAtiva((x) => ({ ...contar(x), i, descansoAte: 0, pulados: (x.pulados ?? []).filter((k) => k !== i) }))
   const anotar = (r: number) => {
     ligarSom()
     const serie: Serie = rir === undefined || tempo ? [r, carga ? peso : 0] : [r, carga ? peso : 0, rir]
@@ -151,14 +185,15 @@ function Series({ acabar }: { acabar: () => void }) {
   const doi = (d: Dor) => {
     registrarDor(d)
     mudarAtiva((x) => {
-      // Troca o que falta e incomoda; o que já foi feito fica registrado.
+      // Troca o que falta e incomoda; o que já foi feito ou pulado fica como está.
       const itens = x.dia.itens.map((o, k) => {
-        if (k < x.i || !incomoda(ex(o.ex), [d])) return o
+        if ((k < x.i && (x.feitas[k].length >= o.s || x.pulados?.includes(k))) || !incomoda(ex(o.ex), [d])) return o
         const outro = equivalentes(o.ex, { ...p, dores: [...p.dores, d] }).find((c) => !x.dia.itens.some((y) => y.ex === c.id))
         return outro ? { ...prescrever(outro, p, o.r > 60), s: o.s } : null
       })
-      const fica = itens.map((o, k) => [o, x.feitas[k], x.gasto[k]] as const).filter(([o]) => o)
-      return { dia: { ...x.dia, itens: fica.map(([o]) => o!) }, gasto: fica.map(([, , t]) => t), feitas: fica.map(([, f], k) => (k >= x.i && itens[k]?.ex !== x.dia.itens[k]?.ex ? [] : f)), i: Math.min(x.i, Math.max(0, fica.length - 1)), descansoAte: 0, pulados: [] }
+      const fica = itens.map((o, k) => [o, o?.ex === x.dia.itens[k].ex ? x.feitas[k] : [], x.gasto[k], k] as const).filter(([o]) => o)
+      const novo = new Map(fica.map(([, , , k], n) => [k, n]))
+      return { dia: { ...x.dia, itens: fica.map(([o]) => o!) }, gasto: fica.map(([, , t]) => t), feitas: fica.map(([, f]) => f), i: Math.min(fica.filter(([, , , k]) => k < x.i).length, Math.max(0, fica.length - 1)), descansoAte: 0, pulados: (x.pulados ?? []).flatMap((k) => novo.get(k) ?? []) }
     })
     mudaFolha('')
   }
@@ -167,14 +202,12 @@ function Series({ acabar }: { acabar: () => void }) {
   const total = a.feitas.reduce((t, f) => t + f.length, 0)
   const volume = Math.round(a.feitas.flat().reduce((t, [r, k]) => t + r * k, 0))
   const verFeitas = total > 0 && <button class="link" onClick={() => mudaFolha('feitas')}>{total === 1 ? '1 série feita' : `${total} séries feitas`}{volume ? `, ${volume.toLocaleString('pt-BR')} kg` : ''}</button>
-  const par = item.sup && !ultimo ? a.dia.itens[a.i + 1] : a.i > 0 && a.dia.itens[a.i - 1].sup ? a.dia.itens[a.i - 1] : null
+  const par = item.sup && a.i < a.dia.itens.length - 1 ? a.dia.itens[a.i + 1] : a.i > 0 && a.dia.itens[a.i - 1].sup ? a.dia.itens[a.i - 1] : null
   const aberta = serie && a.feitas[serie[0]]?.[serie[1]]
   const mudaSeries = (k: number, f: (l: Serie[]) => Serie[]) => { mudarAtiva((x) => ({ feitas: x.feitas.map((l, j) => (j === k ? f(l) : l)) })); corrige(null) }
-  return (
-    <main class={`treino ${cor}`} ref={ref}>
-      <header><button class="topo" onClick={() => mudaFolha('sair')}>Sair</button><span><Tempo />{a.i + 1} de {a.dia.itens.length}</span><a class="topo" href={`#/ex/${item.ex}${e.meu ? '' : '/entenda'}`}>{e.meu ? 'Ver' : 'Entenda'}</a></header>
-      <Corpo e={e} sexo={p.sexo} destaque={DESTAQUE[cor]} />
-      {falta > 0 ? (
+  const completos = a.dia.itens.filter((o, k) => a.feitas[k].length >= o.s).length
+  const Nome = lista ? 'h2' : 'h1'
+  const painel = falta > 0 ? (
         <section class="painel descanso">
           <p>Descanse. {feitas.length ? `Próxima: série ${feitas.length + 1} de ${item.s}` : `A seguir: ${e.n}`}</p>
           <p class="numero" role="timer" aria-label={`Descanso, ${falta} segundos`}>{relogio(falta)}</p>
@@ -184,7 +217,8 @@ function Series({ acabar }: { acabar: () => void }) {
         </section>
       ) : (
         <section class="painel">
-          <h1>{e.n}</h1>
+          <Nome>{e.n}</Nome>
+          {lista && (demo ? <Corpo e={e} sexo={p.sexo} destaque={DESTAQUE.branca} /> : <button class="link" onClick={() => mostraDemo(true)}>Ver o movimento</button>)}
           <p class="meta">{livre ? 'Vá até uma tensão leve, sem dor.' : <>Série {Math.min(feitas.length + 1, item.s)} de {item.s}, {faixa(item.lo, item.hi, tempo)}{!tempo && ' repetições'}{e.u ? ' de cada lado' : ''}.{antes?.length ? ` Da última vez: ${antes.map((s) => (s[1] ? `${s[0]} × ${kg(s[1])}` : s[0])).join(', ')}.` : ''}{par ? ` Em dupla com ${ex(par.ex).n.toLowerCase()}, sem descanso entre os dois.` : ''}{a.leve ? ' Semana leve: menos séries e menos peso.' : ''}</>}</p>
           {tempo ? <Cronometro key={`${a.i}-${feitas.length}`} seg={item.hi} rotulo={`Começar ${item.hi >= 120 ? `${Math.round(item.hi / 60)} minutos` : `${item.hi} segundos`}`} fim={anotar} /> : (<>
             <div class={carga ? 'campos dois' : 'campos'}>
@@ -198,11 +232,26 @@ function Series({ acabar }: { acabar: () => void }) {
           <div class="tripla">
             <button class="link" onClick={() => mudaFolha('trocar')}>Trocar</button>
             <button class="link" onClick={() => mudaFolha('dor')}>Está doendo</button>
-            <button class="link" onClick={() => vaPara(a.i + 1)}>{ultimo ? 'Encerrar' : 'Pular'}</button>
+            <button class="link" onClick={() => vaPara(depoisDePular)}>{ultimo ? 'Encerrar' : 'Pular'}</button>
           </div>
           {(verFeitas || (carga && peso > 0)) && <div class={verFeitas && carga && peso > 0 ? 'dupla' : 'pilha'}>{carga && peso > 0 && <button class="link" onClick={() => mudaFolha('preparar')}>{e.eq.includes('barra') ? 'Montar a barra' : 'Aquecer'}</button>}{verFeitas}</div>}
         </section>
-      )}
+      )
+  const resumo = (o: Item, k: number) => {
+    const t = livre || porTempo(ex(o.ex)), n = a.feitas[k].length
+    return n >= o.s ? 'Feito' : a.pulados?.includes(k) ? 'Pulado' : n ? `${n} de ${o.s} séries` : `${o.s} × ${faixa(o.lo, o.hi, t)}`
+  }
+  return (
+    <main class={`treino ${cor} ${lista ? 'em-lista' : ''}`} ref={ref}>
+      <header><button class="topo" onClick={() => mudaFolha('sair')}>Sair</button><span><Tempo />{lista ? `${completos} de ${a.dia.itens.length} feitos` : `${a.i + 1} de ${a.dia.itens.length}`}</span><a class="topo" href={`#/ex/${item.ex}${e.meu ? '' : '/entenda'}`}>{e.meu ? 'Ver' : 'Entenda'}</a></header>
+      {lista ? <>
+        <h1 class="so-leitor">{a.dia.nome}</h1>
+        <ol class="lista-treino">{a.dia.itens.map((o, k) => {
+          const pronto = a.feitas[k].length >= o.s
+          return <li key={k} aria-current={k === a.i ? 'step' : undefined}>{k === a.i ? painel : <button class={pronto ? 'pronto' : ''} onClick={() => abrir(k)}><i aria-hidden="true">{pronto ? '✓' : k + 1}</i><b>{ex(o.ex).n}</b><span>{resumo(o, k)}</span></button>}</li>
+        })}</ol>
+        <Botao leve onClick={() => mudaFolha('sair')}>Encerrar treino</Botao>
+      </> : <><Corpo e={e} sexo={p.sexo} destaque={DESTAQUE[cor]} />{painel}</>}
       <Folha aberta={folha === 'preparar'} fechar={() => mudaFolha('')} titulo={e.eq.includes('barra') ? 'Montar a barra' : 'Aquecer'}><Preparar id={item.ex} alvo={peso} /></Folha>
       <Folha aberta={folha === 'feitas'} fechar={() => { mudaFolha(''); corrige(null) }} titulo={aberta ? `Série ${serie![1] + 1}` : 'Séries feitas'}>
         {aberta ? <EditaSerie id={a.dia.itens[serie![0]].ex} serie={aberta} esforco={est.esforco} salvar={(s) => mudaSeries(serie![0], (l) => l.map((o, n) => (n === serie![1] ? s : o)))} apagar={() => mudaSeries(serie![0], (l) => l.filter((_, n) => n !== serie![1]))} />

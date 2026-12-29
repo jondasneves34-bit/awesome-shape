@@ -1,10 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import gsap from 'gsap'
-import { criarPlano, estado } from '../estado'
-import { DORES, EQUIPAMENTOS, ex, type Dor } from '../lib/base'
+import { criarPlano, estado, mudar } from '../estado'
+import { ligado, temConta } from '../lib/amigos'
+import { DORES, EQUIPAMENTOS, ex, incomoda, type Dor } from '../lib/base'
+import { useTurma } from '../lib/turma'
 import { Logo } from '../ui/Logo'
 import { gerar, minutosDe, type Modo, type Objetivo, type Perfil } from '../lib/plano'
-import { Botao, calmo, ir, Passo } from '../ui/pecas'
+import { Botao, calmo, Folha, ir, Passo } from '../ui/pecas'
+import { FormConta } from './Perfil'
 
 const PADRAO: Perfil = { objetivo: 'musculo', modo: 'mista', nivel: 1, flexoes: 5, barras: 0, dias: [1, 3, 5], minutos: 45, equip: [], dores: [], restrito: false, sexo: 'male', hora: '18:00' }
 export const TUDO = Object.keys(EQUIPAMENTOS)
@@ -30,7 +33,11 @@ function Opcoes<T extends string | number>({ lista, valor, muda, nome }: { lista
 export function Entrada() {
   const anterior = estado().perfil
   const [p, mudaP] = useState<Perfil>(anterior ?? PADRAO)
-  const [n, mudaN] = useState(anterior ? 1 : 0)
+  // O plano veio da conta: só falta o que ela não guarda.
+  const conferir = !!anterior?.conferir
+  const [n, mudaN] = useState(anterior && !conferir ? 1 : 0)
+  const [entrando, entra] = useState(false)
+  const { aviso, ocupado, faz } = useTurma(false)
   const [adulto, mudaAdulto] = useState(!!anterior)
   const [sinais, mudaSinais] = useState<string[]>([])
   const [respondeuSaude, mudaResp] = useState(false)
@@ -38,7 +45,7 @@ export function Entrada() {
   const set = (x: Partial<Perfil>) => mudaP((a) => ({ ...a, ...x }))
   const troca = <T,>(l: T[], v: T) => (l.includes(v) ? l.filter((x) => x !== v) : [...l, v])
 
-  const passos = [
+  const passos = conferir ? ['dores', 'saude'] : [
     'inicio', 'objetivo', 'modo', 'nivel', ...(p.modo === 'musculacao' ? [] : ['teste']), 'dias', 'minutos', 'lugar', 'dores', 'saude', 'corpo', 'plano',
   ]
   const passo = passos[n]
@@ -51,6 +58,16 @@ export function Entrada() {
 
   const pronto = passo === 'inicio' ? adulto : passo === 'dias' ? p.dias.length >= 1 && p.dias.length <= 6 : passo === 'saude' ? respondeuSaude : true
   const plano = passo === 'plano' ? gerar(p) : []
+
+  const avancar = () => {
+    if (n < passos.length - 1) return mudaN(n + 1)
+    if (!conferir) { criarPlano(p); return ir('/') }
+    const { conferir: _, ...certo } = p
+    // O plano da conta continua, a menos que a resposta de agora peça outro.
+    if (certo.restrito || estado().plano.some((d) => d.itens.some((i) => incomoda(ex(i.ex), certo.dores)))) criarPlano(certo)
+    else mudar(() => ({ perfil: certo }))
+    ir('/')
+  }
 
   return (
     <main class="entrada">
@@ -67,7 +84,8 @@ export function Entrada() {
           <p class="grande">Cada dia que você cumpre encaixa uma anilha na barra. Responda algumas perguntas e receba um treino feito para a sua rotina.</p>
           {localStorage.getItem('awesome-shape-convite') && <p class="faixa-aviso">O convite do seu amigo está guardado. Ele abre assim que você terminar.</p>}
           <label class="marca"><input type="checkbox" checked={adulto} onChange={(e) => mudaAdulto(e.currentTarget.checked)} /><span>Tenho 18 anos ou mais</span></label>
-          <p class="miudo">Suas respostas ficam só neste aparelho. O app orienta, mas não substitui um profissional de educação física ou de saúde.</p>
+          {ligado && !temConta() && <button class="link" onClick={() => entra(true)}>Já tenho conta</button>}
+          <p class="miudo">Suas respostas de saúde ficam só neste aparelho. O app orienta, mas não substitui um profissional de educação física ou de saúde.</p>
         </>)}
         {passo === 'objetivo' && (<>
           <h1 ref={topo} tabIndex={-1}>O que você quer primeiro?</h1>
@@ -106,6 +124,7 @@ export function Entrada() {
         </>)}
         {passo === 'dores' && (<>
           <h1 ref={topo} tabIndex={-1}>Algo incomoda ao se mexer?</h1>
+          {conferir && <p class="faixa-aviso">Seu histórico chegou. Faltam duas perguntas, porque dores e saúde não ficam guardadas na conta.</p>}
           <p>O plano evita exercícios que costumam irritar essas regiões. Se nada incomoda, siga em frente.</p>
           <div class="opcoes duas">{(Object.keys(DORES) as Dor[]).map((d) => <button key={d} aria-pressed={p.dores.includes(d)} onClick={() => set({ dores: troca(p.dores, d) })}><b>{DORES[d]}</b></button>)}</div>
         </>)}
@@ -128,7 +147,12 @@ export function Entrada() {
           {anterior && <p class="miudo">Seu histórico, suas cargas e sua sequência continuam como estão.</p>}
         </>)}
       </div>
-      <footer><Botao disabled={!pronto} onClick={() => { if (n < passos.length - 1) mudaN(n + 1); else { criarPlano(p); ir('/') } }}>{passo === 'inicio' ? 'Montar meu treino' : passo === 'plano' ? 'Começar' : 'Continuar'}</Botao></footer>
+      <footer><Botao disabled={!pronto} onClick={avancar}>{passo === 'inicio' ? 'Montar meu treino' : passo === 'plano' ? 'Começar' : 'Continuar'}</Botao></footer>
+      <Folha aberta={entrando} fechar={() => entra(false)} titulo="Entrar na conta">
+        <p>Seu plano e seu histórico vêm junto.</p>
+        {aviso && <p class="faixa-aviso" role="alert">{aviso}</p>}
+        <FormConta entrando faz={async (f) => { const ok = await faz(f); if (ok) entra(false); return ok }} ocupado={ocupado} />
+      </Folha>
     </main>
   )
 }

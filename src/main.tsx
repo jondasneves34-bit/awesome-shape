@@ -1,7 +1,8 @@
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { abrirDia, estado, useEstado } from './estado'
-import { ligado, pendencias, publicar } from './lib/amigos'
+import { ligado, pendencias } from './lib/amigos'
+import { abrir, manter } from './lib/nuvem'
 import { guardarOffline } from './lib/offline'
 import { AQUECE, mobilidade } from './lib/plano'
 import { POSE } from './ui/Boneco'
@@ -52,7 +53,7 @@ function App() {
   const [, vira] = useState(0)
   // O app pode ficar aberto de um dia para o outro.
   useEffect(() => {
-    const o = () => { if (document.visibilityState === 'visible') { const n = abrirDia(); if (n) conta(n); vira((x) => x + 1) } }
+    const o = () => { if (document.visibilityState === 'visible') { const n = abrirDia(); if (n) conta(n); vira((x) => x + 1); void manter(true) } else void manter() }
     document.addEventListener('visibilitychange', o)
     return () => document.removeEventListener('visibilitychange', o)
   }, [])
@@ -72,8 +73,9 @@ function App() {
     document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]').forEach((m, i) => { m.content = (e.tema === 'auto' ? i === 1 : e.tema === 'escuro') ? '#0e1115' : '#f3f4f6' })
   }, [e.tema])
 
-  // Mantém em dia a sequência que os amigos veem. Quem não criou conta não envia nada.
-  useEffect(() => void publicar(e).catch(() => {}), [e.log, e.seguros, e.presilhas, e.recorde, e.comparar])
+  // Mantém a conta em dia: histórico, sequência que os amigos veem e avisos. Quem não criou conta não envia nada.
+  useEffect(abrir, [])
+  useEffect(() => { const t = setTimeout(() => void manter(), 1500); return () => clearTimeout(t) }, [e])
 
   // Convite aberto por quem ainda não respondeu as perguntas: espera a pessoa chegar na Casa.
   if (!e.perfil && DE_CONVITE.test(rota)) localStorage.setItem(CONVITE, rota)
@@ -86,7 +88,7 @@ function App() {
 
   const [, base, id, sub] = rota.split('/')
   const antes = useRef(-1)
-  if (!e.perfil || base === 'perguntas') return <Entrada />
+  if (!e.perfil || base === 'perguntas' || (e.perfil.conferir && !e.ativa)) return <Entrada key={e.perfil?.conferir ? 'conferir' : 'tudo'} />
   if (base === 'treino') return <Treino />
   if (base === 'ex' && sub === 'entenda') return <Entenda key={id} id={id} />
   const aba = base === 'ex' ? '/exercicios' : base === 'meus' ? '/plano' : ['historico', 'fotos', 'compartilhar'].includes(base) ? '/estatistica' : base === 'importar' ? '/' : `/${base}`
@@ -116,6 +118,8 @@ history.scrollRestoration = 'manual'
 render(<App />, document.getElementById('app')!)
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   const sw = navigator.serviceWorker
+  // Toque em uma notificação com o app já aberto.
+  sw.addEventListener('message', (e) => { if (typeof e.data?.rota === 'string') ir(e.data.rota) })
   // Na primeira visita não há versão antiga para trocar.
   if (sw.controller) sw.addEventListener('controllerchange', () => { if (!estado().ativa) location.reload() })
   // Falha quando a página recarrega no meio ou não há rede. A próxima abertura tenta de novo.

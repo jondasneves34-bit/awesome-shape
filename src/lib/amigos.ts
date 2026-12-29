@@ -8,12 +8,12 @@ import { corrente, dataDe, somar } from './sequencia'
 const { VITE_SUPABASE_URL: SERVIDOR, VITE_SUPABASE_PUBLISHABLE_KEY: CHAVE } = import.meta.env
 /** Sem endereço no build, o app segue sem a parte de amigos. */
 export const ligado = !!(SERVIDOR && CHAVE)
-const CONTA = 'awesome-shape-conta'
+export const CONTA = 'awesome-shape-conta'
 export const temConta = () => ligado && !!localStorage.getItem(CONTA)
 
 let cliente: Promise<SupabaseClient> | null = null
 /** A biblioteca só baixa quando a pessoa usa a parte de amigos. */
-const banco = () => (cliente ??= import('@supabase/supabase-js')
+export const banco = () => (cliente ??= import('@supabase/supabase-js')
   .then(({ createClient }) => createClient(SERVIDOR, CHAVE, { auth: { storageKey: CONTA, detectSessionInUrl: false } }))
   .catch((e) => { cliente = null; throw e }))
 
@@ -41,10 +41,11 @@ const TEXTOS: Record<string, string> = {
   grupo_pequeno: 'Escolha pelo menos dois amigos.',
   grupo_cheio: 'O grupo já tem 20 pessoas, contando os convites.',
   grupos_demais: 'Você já está em 10 grupos. Saia de algum antes.',
+  copia_grande: 'Seu histórico passou do tamanho que a conta guarda. Ele continua inteiro neste aparelho.',
   treinos_demais: 'Esta pessoa ainda tem 10 treinos seus para abrir. Tente mais tarde.',
 }
 /** Lança um texto pronto para a tela. */
-function confere<T>({ data, error }: { data: T; error: { message: string; status?: number; code?: string } | null }): T {
+export function confere<T>({ data, error }: { data: T; error: { message: string; status?: number; code?: string } | null }): T {
   if (!error) return data
   const sabido = Object.keys(TEXTOS).find((k) => error.message.includes(k) || error.code === k)
   throw new Error(sabido ? TEXTOS[sabido] : error.status === 429 ? 'Muitas tentativas seguidas. Espere um pouco.' : 'Não consegui falar com o servidor. Confira a internet e tente de novo.')
@@ -54,7 +55,7 @@ function confere<T>({ data, error }: { data: T; error: { message: string; status
 const certo = ({ error }: { error: { message: string; status?: number; code?: string } | null }) => { confere({ data: null, error }) }
 
 /** Falha ao renovar a sessão sem internet é erro, não falta de conta. */
-const sessao = async (b: SupabaseClient) => confere<{ session: Session | null }>(await b.auth.getSession()).session
+export const sessao = async (b: SupabaseClient) => confere<{ session: Session | null }>(await b.auth.getSession()).session
 
 /** Só o que os amigos podem ver: a sequência e até quando ela vale, contando as presilhas. */
 export function resumo(e: Pick<Estado, 'log' | 'seguros' | 'presilhas' | 'recorde'>, hoje: string) {
@@ -123,14 +124,14 @@ export async function criarConta({ apelido, usuario, senha }: { apelido: string;
   // O rosto que a pessoa já tinha montado no aparelho vai junto.
   const s = await sessao(b)
   if (apelido && s) await mostrarPerfil(s.user.id, { ...e.eu, nome: apelido }, visual)
-  await publicar(e)
 }
 export async function entrar(usuario: string, senha: string) {
   certo(await (await banco()).auth.signInWithPassword({ email: emailDe(usuario), password: senha }))
   enviado = ''
 }
+/** Só derruba a sessão. Nas telas, use `sairDaConta`, que antes guarda o histórico. */
 export async function sair() {
-  await (await banco()).auth.signOut({ scope: 'local' }).catch(() => {})
+  await banco().then((b) => b.auth.signOut({ scope: 'local' })).catch(() => {})
   localStorage.removeItem(CONTA)
   enviado = ''
 }
