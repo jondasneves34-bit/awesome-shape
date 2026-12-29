@@ -4,7 +4,7 @@ import { criarPlano, estado } from '../estado'
 import { DORES, EQUIPAMENTOS, ex, type Dor } from '../lib/base'
 import { Logo } from '../ui/Logo'
 import { gerar, minutosDe, type Modo, type Objetivo, type Perfil } from '../lib/plano'
-import { calmo, ir, Passo } from '../ui/pecas'
+import { Botao, calmo, ir, Passo } from '../ui/pecas'
 
 const PADRAO: Perfil = { objetivo: 'musculo', modo: 'mista', nivel: 1, flexoes: 5, barras: 0, dias: [1, 3, 5], minutos: 45, equip: [], dores: [], restrito: false, sexo: 'male', hora: '18:00' }
 export const TUDO = Object.keys(EQUIPAMENTOS)
@@ -126,7 +126,7 @@ export function Entrada() {
           {anterior && <p class="miudo">Seu histórico, suas cargas e sua sequência continuam como estão.</p>}
         </>)}
       </div>
-      <footer><button class="principal" disabled={!pronto} onClick={() => { if (n < passos.length - 1) mudaN(n + 1); else { criarPlano(p); ir('/') } }}>{passo === 'inicio' ? 'Montar meu treino' : passo === 'plano' ? 'Começar' : 'Continuar'}</button></footer>
+      <footer><Botao disabled={!pronto} onClick={() => { if (n < passos.length - 1) mudaN(n + 1); else { criarPlano(p); ir('/') } }}>{passo === 'inicio' ? 'Montar meu treino' : passo === 'plano' ? 'Começar' : 'Continuar'}</Botao></footer>
     </main>
   )
 }

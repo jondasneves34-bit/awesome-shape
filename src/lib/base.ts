@@ -22,10 +22,26 @@ export interface Exercicio {
   u: number
   gif?: number
   familia: string
+  /** Criado pela pessoa: sem 3D, erros nem perguntas. */
+  meu?: boolean
+  medida?: Medida
+  oculto?: boolean
 }
+export type Medida = 'carga' | 'corpo' | 'tempo'
+/** Exercício criado pela pessoa. `oculto` some das listas, mas o histórico dele continua legível. */
+export interface Proprio { id: string; n: string; m: string; eq: string[]; medida: Medida; d?: string; oculto?: boolean }
 
 export const EXERCICIOS: Exercicio[] = (dados as unknown as Omit<Exercicio, 'familia'>[]).map((e) => ({ ...e, familia: familiaDe(e) }))
 const POR_ID = new Map(EXERCICIOS.map((e) => [e.id, e]))
+let meus: Exercicio[] = []
+/** Põe os exercícios da pessoa ao lado dos da base. */
+export function registrar(l: Proprio[]) {
+  for (const e of meus) POR_ID.delete(e.id)
+  meus = l.map((p) => ({ ...p, en: p.n, m: [[p.m, 1]], e: [], q: 0, set: '', nv: 1, p: '', u: 0, familia: 'proprio', meu: true }))
+  for (const e of meus) POR_ID.set(e.id, e)
+}
+export const proprios = () => meus.filter((e) => !e.oculto)
+export const todos = () => [...EXERCICIOS, ...proprios()]
 export const existe = (id: string) => POR_ID.has(id)
 export function ex(id: string): Exercicio {
   const e = POR_ID.get(id)
@@ -50,9 +66,9 @@ export const EQUIPAMENTOS: Record<string, string> = {
 
 const TEMPO = /hold|plank$|elbows$|wall-sit|isometric|bear-crawl|single-leg-balance$|dead-hang|towel-hang|stretch(?!-variation)|side-plank$/
 /** Exercícios medidos em segundos, não em repetições. */
-export const porTempo = (e: Exercicio) => ['cardio', 'natacao', 'carregar'].includes(e.familia) || TEMPO.test(e.id)
+export const porTempo = (e: Exercicio) => e.medida ? e.medida === 'tempo' : ['cardio', 'natacao', 'carregar'].includes(e.familia) || TEMPO.test(e.id)
 /** Exercícios em que se anota carga. */
-export const comCarga = (e: Exercicio) =>
+export const comCarga = (e: Exercicio) => e.medida ? e.medida === 'carga' :
   !porTempo(e) && (e.familia === 'carregar' || /weighted/.test(e.id) || e.eq.some((q) => ['halter', 'barra', 'polia', 'maquina', 'kettlebell'].includes(q))) && !/inverted-row|assisted/.test(e.id)
 
 export type Dor = 'ombro' | 'lombar' | 'joelho' | 'punho'

@@ -26,6 +26,13 @@ export function previstos(e: Estado, hoje: string, n: number): Map<string, Previ
 /** Segunda a domingo. `s` = 1 é a semana que vem. */
 export const semana = (hoje: string, s = 0) => Array.from({ length: 7 }, (_, i) => somar(hoje, i - ((diaSemana(hoje) + 6) % 7) + 7 * s))
 
+/** Uma semana leve a cada `cada` semanas, contando a partir da semana de `de`. */
+export function semanaLeve(e: Pick<Estado, 'leve'>, hoje: string): boolean {
+  if (!e.leve) return false
+  const n = Math.round((Date.parse(semana(hoje)[0]) - Date.parse(semana(e.leve.de)[0])) / 6048e5)
+  return n > 0 && (n + 1) % e.leve.cada === 0
+}
+
 /** Regiões que o treino mira: primeiro o alvo de cada exercício, depois quem mais ajuda. */
 export function regioes(d: Dia, n = 4): string[] {
   const v = volume(d.itens)

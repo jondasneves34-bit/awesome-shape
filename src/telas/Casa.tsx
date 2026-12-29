@@ -6,7 +6,7 @@ import { andamento, TEXTO } from '../lib/desafios'
 import { minutosDe } from '../lib/plano'
 import { barraAtual, dataDe, diaSemana, somar } from '../lib/sequencia'
 import { Logo } from '../ui/Logo'
-import { Barra, ir, longa, type Anilha } from '../ui/pecas'
+import { Botao, Barra, ir, longa, type Anilha } from '../ui/pecas'
 import { iniciar, opcoesDe } from './Comecar'
 import { Peso } from './Peso'
 
@@ -71,24 +71,24 @@ export function Casa({ usadas }: { usadas: number }) {
       <Barra anilhas={anilhas} presilhas={e.presilhas} />
       {usadas > 0 && <p class="faixa-aviso" role="status">{usadas === 1 ? 'Uma presilha segurou o dia que você perdeu.' : `${usadas} presilhas seguraram os dias que você perdeu.`}</p>}
       {e.ativa ? (
-        <section class="dia"><h2>Treino em andamento</h2><p>{e.ativa.dia.nome}. Suas séries estão salvas.</p><button class="principal" onClick={() => ir('/treino')}>Continuar treino</button></section>
+        <section class="dia"><h2>Treino em andamento</h2><p>{e.ativa.dia.nome}. Suas séries estão salvas.</p><Botao onClick={() => ir('/treino')}>Continuar treino</Botao></section>
       ) : feito ? (
         <section class="dia">
           <h2>O dia de hoje está na barra</h2>
           <p>{e.log.filter((s) => s.d === hoje).map((s) => `${s.nome}, ${s.min} min`).join('. ')}. Descansar agora faz parte do treino.</p>
-          <button class="secundario" onClick={() => ir('/exercicios')}>Aprender um movimento</button>
+          <Botao leve onClick={() => ir('/exercicios')}>Aprender um movimento</Botao>
         </section>
       ) : (
         <section class="dia">
           <h2>{descanso ? 'Dia de recuperar' : agora.dia.nome}</h2>
           <p>{descanso ? 'Mobilidade leve, 5 minutos' : `${agora.dia.itens.length} ${agora.dia.itens.length === 1 ? 'exercício' : 'exercícios'}, ${minutosDe(agora.dia.itens)} minutos`}</p>
-          <button class="principal" onClick={() => iniciar(agora)}>{descanso ? 'Começar mobilidade' : 'Começar treino'}</button>
+          <Botao onClick={() => iniciar(agora)}>{descanso ? 'Começar mobilidade' : 'Começar treino'}</Botao>
           <a class="link" href="#/comecar">Outras opções para hoje</a>
         </section>
       )}
       <Desafios />
       <Peso />
-      {ligado && <section class="quadro"><h2>Amigos</h2><p>Veja a sequência de quem treina com você e troque treinos.</p><a class="secundario" href="#/amigos">Abrir amigos</a></section>}
+      {ligado && <section class="quadro"><h2>Amigos</h2><p>Veja a sequência de quem treina com você e troque treinos.</p><Botao leve href="#/amigos">Abrir amigos</Botao></section>}
     </main>
   )
 }

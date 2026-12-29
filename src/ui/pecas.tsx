@@ -1,7 +1,8 @@
-import type { ComponentChildren } from 'preact'
+import type { ComponentChildren, JSX } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import gsap from 'gsap'
 import type { Cor } from '../lib/plano'
+import { Alvo, Lente, Vidro } from '../vidro/Vidro'
 
 export const calmo = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -19,17 +20,38 @@ export function useRota(): string {
 }
 export const ir = (r: string) => { location.hash = r }
 
+type NoBotao = Omit<JSX.IntrinsicElements['button'], 'class' | 'ref'> & { leve?: boolean; href?: string }
+/** Botão de vidro na cor do app. `leve` é o secundário, liso, para o vidro marcar só a ação principal. Com `href`, é um link. */
+export function Botao({ leve, href, children, ...resto }: NoBotao) {
+  const c = leve ? 'secundario' : 'principal'
+  const vidro = leve ? undefined : ''
+  if (href) return <a class={c} href={href} data-glass-host={vidro}>{!leve && <Vidro cor />}{children}</a>
+  return <button class={c} data-glass-host={vidro} {...resto}>{!leve && <Vidro cor />}{children}</button>
+}
+
+/** Controle segmentado: uma escolha entre poucas opções. */
+export function Seletor<T extends string>({ rotulo, opcoes, valor, muda }: { rotulo: string; opcoes: readonly (readonly [T, string])[]; valor: T; muda: (v: T) => void }) {
+  return (
+    <div class="seletor" role="group" aria-label={rotulo} data-glass-host="">
+      <Lente valor={valor} />
+      {opcoes.map(([v, n]) => <button key={v} class={v} aria-label={n} aria-pressed={v === valor} onClick={() => muda(v)}><Alvo marcado={v === valor}><span>{n}</span></Alvo></button>)}
+    </div>
+  )
+}
+
 export function Folha({ aberta, fechar, titulo, children }: { aberta: boolean; fechar: () => void; titulo: string; children: ComponentChildren }) {
   const ref = useRef<HTMLDialogElement>(null)
+  // O aviso de "fechou" chega atrasado. Quando foi o app que fechou, ele não pode derrubar um painel recém-aberto.
+  const pelaTela = useRef(false)
   useEffect(() => {
     const d = ref.current!
     if (aberta && !d.open) {
       d.showModal()
       if (!calmo()) gsap.fromTo(d, { y: 60, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.32, ease: 'expo.out', clearProps: 'all' })
-    } else if (!aberta && d.open) d.close()
+    } else if (!aberta && d.open) { pelaTela.current = true; d.close() }
   }, [aberta])
   return (
-    <dialog ref={ref} class="folha" aria-label={titulo} onClose={fechar} onClick={(e) => e.target === ref.current && fechar()}>
+    <dialog ref={ref} class="folha" aria-label={titulo} onClose={() => { if (pelaTela.current) pelaTela.current = false; else fechar() }} onClick={(e) => e.target === ref.current && fechar()}>
       <header><h2>{titulo}</h2><button class="fechar" onClick={fechar} aria-label="Fechar">✕</button></header>
       {aberta && children}
     </dialog>
@@ -45,7 +67,7 @@ export function Passo({ rotulo, valor, muda, passo = 1, min = 0, max = 999, unid
     <div class="passo">
       <button aria-label={`Menos ${rotulo}`} onClick={() => muda(cerca(valor - passo))}>−</button>
       <label>
-        <input type="number" inputMode="decimal" min={min} max={max} step="any" aria-label={rotulo} value={texto ?? valor} onFocus={(e) => e.currentTarget.select()} onInput={(e) => digita(e.currentTarget)} onBlur={() => escreve(null)} />
+        <input type="number" class={String(texto ?? valor).length > 3 ? 'longo' : undefined} inputMode="decimal" min={min} max={max} step="any" aria-label={rotulo} value={texto ?? valor} onFocus={(e) => e.currentTarget.select()} onInput={(e) => digita(e.currentTarget)} onBlur={() => escreve(null)} />
         <span>{unidade ?? rotulo}</span>
       </label>
       <button aria-label={`Mais ${rotulo}`} onClick={() => muda(cerca(valor + passo))}>+</button>

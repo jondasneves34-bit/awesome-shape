@@ -3,7 +3,7 @@ import gsap from 'gsap'
 import { mudar, useEstado } from '../estado'
 import { erro as textoErro, ex, existe, familia, MUSCULOS } from '../lib/base'
 import { Corpo } from '../ui/Corpo'
-import { calmo, ir } from '../ui/pecas'
+import { Botao, calmo, ir } from '../ui/pecas'
 import { CertoErrado } from './Exercicios'
 
 /** Ordem estável por exercício, para a resposta certa não ficar sempre no mesmo lugar. */
@@ -23,7 +23,7 @@ function Pergunta({ texto, opcoes, certa, resposta, porque, responde }: { texto:
 
 export function Entenda({ id }: { id: string }) {
   const est = useEstado()
-  const valido = existe(id)
+  const valido = existe(id) && !ex(id).meu
   const e = valido ? ex(id) : null!
   const [etapa, mudaE] = useState(0)
   const [r1, mudaR1] = useState<string | null>(null)
@@ -65,7 +65,7 @@ export function Entenda({ id }: { id: string }) {
         {qual === 'passos' && <>
           <h1>Percorra o movimento</h1>
           {!e.gif && <label class="regua"><span>Arraste para ir quadro a quadro</span><input type="range" min={0} max={1000} value={(ponto ?? 0) * 1000} onInput={(x) => mudaPonto(x.currentTarget.valueAsNumber / 1000)} /></label>}
-          {!e.gif && <div class="dupla"><button class="secundario" onClick={() => mudaPonto(ponto === undefined ? 0 : undefined)}>{ponto === undefined ? 'Parar' : 'Rodar'}</button><button class="secundario" aria-pressed={lento} onClick={() => mudaLento(!lento)}>Câmera lenta</button></div>}
+          {!e.gif && <div class="dupla"><Botao leve onClick={() => mudaPonto(ponto === undefined ? 0 : undefined)}>{ponto === undefined ? 'Parar' : 'Rodar'}</Botao><Botao leve aria-pressed={lento} onClick={() => mudaLento(!lento)}>Câmera lenta</Botao></div>}
           <p>{f.prep}</p><ol class="passos">{f.passos.map((x) => <li key={x}>{x}</li>)}</ol>
           <p><b>Respiração.</b> {f.resp}</p><p><b>O que sentir.</b> {f.sente}</p>
         </>}
@@ -76,7 +76,7 @@ export function Entenda({ id }: { id: string }) {
           {e.e.length > 1 && <div class="fichas" role="group" aria-label="Outros erros">{e.e.map((x, i) => <button key={x[0]} aria-pressed={errado === i} onClick={() => { mudaErrado(i); mudaCerto(false) }}>{textoErro(x[1])[0]}</button>)}</div>}
         </>}
         {qual === 'porque' && <Pergunta texto={f.pergunta} opcoes={embaralha([...f.opcoes], id)} certa={f.opcoes[0]} resposta={r2} responde={mudaR2} porque={f.porque} />}
-        <button class="principal" disabled={!liberado} onClick={segue}>{etapa < etapas.length - 1 ? 'Continuar' : 'Entendi o movimento'}</button>
+        <Botao disabled={!liberado} onClick={segue}>{etapa < etapas.length - 1 ? 'Continuar' : 'Entendi o movimento'}</Botao>
       </section>
     </main>
   )

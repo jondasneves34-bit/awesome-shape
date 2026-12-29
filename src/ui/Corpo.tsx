@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ExercisePlayer } from '../player'
 import type { Exercicio, Sexo } from '../lib/base'
+import { MidiaDoMeu } from './Meu'
 
 interface Props {
   e: Exercicio
@@ -26,7 +27,7 @@ export function Corpo({ e, sexo, destaque = '#d3281f', erro = null, certo = fals
 
   useEffect(() => () => { player.current?.dispose(); player.current = null }, [])
   useEffect(() => {
-    if (e.gif) { player.current?.dispose(); player.current = null; return }
+    if (e.gif || e.meu) { player.current?.dispose(); player.current = null; return }
     let vivo = true
     muda('carregando')
     void (async () => {
@@ -54,10 +55,11 @@ export function Corpo({ e, sexo, destaque = '#d3281f', erro = null, certo = fals
     else { p.pause(); p.seek(ponto * (e.q - 1)) }
   }, [p, fase, ponto])
 
+  if (e.meu) return <div class="corpo"><MidiaDoMeu key={e.id} id={e.id} nome={e.n} /></div>
   if (e.gif) return <div class="corpo"><img src={`${import.meta.env.BASE_URL}gifs/${e.id}.gif`} alt={`Demonstração: ${e.n}`} /></div>
   return (
     <div class="corpo" data-fase={fase}>
-      <canvas ref={tela} role="img" aria-label={`Demonstração em 3D: ${e.n}. Arraste para girar.`} />
+      <canvas ref={tela} role="img" aria-label={`Demonstração em 3D: ${e.n}. Arraste para os lados para girar.`} />
       {fase === 'carregando' && <p class="aviso3d" role="status">Carregando o movimento</p>}
       {fase === 'falhou' && <p class="aviso3d">O 3D não carregou. As instruções continuam valendo. <button class="link" onClick={() => tenta(vez + 1)}>Tentar de novo</button></p>}
     </div>

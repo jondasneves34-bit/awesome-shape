@@ -57,7 +57,7 @@ Não há ensaio que prove a sequência diária em si. É uma escolha de produto.
 - Conta o dia: treino concluído, versão de 10 minutos ou 5 minutos de mobilidade no descanso.
 - Presilha: ganha 1 por barra fechada, guarda até 2, usada sozinha.
 - Volta após quebra: bônus e recorde preservado.
-- Emblemas por dias seguidos e desafios do mês. Sem ranking.
+- Emblemas por dias seguidos e desafios do mês. Placar só em grupo de amigos, por convite.
 
 ## Entenda o movimento (opcional)
 
@@ -96,12 +96,30 @@ Vite, TypeScript, Preact, three (player do TalkToFit), GSAP. Dados em armazename
 - **Boneco:** cada face do corpo recebe o músculo que mais exercícios pintam ali (`scripts/mapa.mjs`).
 - **Aparência:** automática (segue o celular), clara ou escura, em Ajustes. A Apple recomenda só seguir o sistema (`dark-mode.md › Best practices`); a escolha fixa é pedido de quem usa, e a automática é o padrão. Cores com `light-dark()` em `src/estilo.css`: `--vermelha`, `--azul` e `--verde` são fundos com texto branco, e as versões `-traco` são para texto e linhas.
 - **Revisão de design:** feita com [apple-design-skill](https://github.com/dickwu/apple-design-skill). A barra de abas flutua e o play fica dentro dela, para não cobrir o conteúdo; escolhas entre opções usam controle segmentado; contornos grossos viraram preenchimento.
+- **Giro do 3D:** só para os lados, com a inclinação fixa na de cada exercício. O dedo para cima ou para baixo sobre o corpo rola a página.
+- **Vidro:** a barra de abas, a ação principal de cada tela, o play e os botões sobre o corpo 3D usam o [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass), adaptado em `src/vidro` (ver `LEIA.md` lá). A escolha na barra e nos controles segmentados corre como uma lente, e dá para arrastá-la. Botões secundários ficam lisos, para o vidro marcar só o que importa. Sem WebGL2 ou placa de vídeo, ou enquanto os shaders compilam, vale o CSS. Com transparência reduzida ou contraste alto, a barra e os botões sobre o 3D ficam opacos.
 - **Logo:** opção C de `docs/logo/opcoes.png`, o "A" que segura uma barra no travessão. Desenho em `src/ui/Logo.tsx` e `public/icones/icone.svg`; `node scripts/icones.mjs` refaz os ícones.
 
 ## Amigos (Supabase)
 
 - Opcional. A conta é anônima (sem e-mail nem senha) e vive no navegador: quem limpa os dados ou troca de celular cria outra.
-- Vão ao servidor: apelido, sequência, recorde, até quando a sequência vale, dia do último treino e os treinos enviados. Peso, dores, saúde, cargas e histórico não vão.
+- Vão ao servidor: apelido, sequência, recorde, até quando a sequência vale, dia do último treino e os treinos enviados. Peso do corpo, dores e saúde nunca vão.
+- **Comparar números** começa desligado. Ligado, envia um resumo (`src/lib/placar.ts`): dias, carga, repetições, tempo e recordes da semana e do mês, melhor série de até 40 exercícios e o último treino. Só vê quem também mostra, e o banco garante isso. Desligar apaga do servidor.
+- **Placar em grupo:** de 3 a 20 pessoas. Só se convida amigo, e cada um aceita antes de aparecer. Não há dono: qualquer membro chama amigos, qualquer um sai, e o grupo some quando esvazia. A medida inicial é dias treinados, para o placar premiar constância antes de carga. Os números são declarados pelo app de cada um, sem prova.
+- `testes/banco.test.ts` roda as migrações e as regras de acesso num Postgres local (PGlite), sem tocar no servidor. Migração nova entra lá sozinha.
 - As regras de acesso ficam no banco (`supabase/migrations`): só amigos aceitos se veem, e quem recebe um pedido vê quem pediu.
 - O app fala com o servidor por `src/lib/amigos.ts`. Sem `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` no build, a parte de amigos some e o resto segue igual.
 - O plano grátis do Supabase pausa o projeto depois de uma semana sem uso.
+
+## Terceira rodada (29/12/2026)
+
+Recursos inspirados no [openGym](https://github.com/DuarteSantos8/openGym). Ele é AGPL-3.0: só as ideias entraram, sem código, textos ou imagens de lá. Manter assim, porque copiar um trecho obrigaria a abrir o app inteiro na mesma licença.
+
+- **No treino:** montar a barra com as anilhas da pessoa, aquecimento em rampa, corrigir ou apagar séries, recorde na hora, dupla de exercícios (`sup` no item) e esforço por série (opcional, terceiro número da série).
+- **Histórico:** corrigir, apagar, mudar o dia e anotar treinos antigos. A próxima carga é refeita só quando muda o último treino daquele exercício. Treino anotado depois conta na sequência, mas não dá presilha.
+- **Semana leve:** opcional. Metade das séries, 10% menos peso, sem mexer na progressão.
+- **Arquivos:** treinos do Strong, Hevy e FitNotes por CSV, planilha do histórico e treinos para compartilhar. A pessoa confere o par de cada exercício antes de gravar.
+- **Exercícios próprios:** ids `meu-…`, registrados em `lib/base.ts`. Nunca são apagados de verdade, só ocultos, porque o histórico aponta para eles. Não vão para amigos.
+- **Fotos e vídeos:** no IndexedDB (`lib/midia.ts`), só no aparelho e fora do backup.
+- **Ficou de fora:** servidor próprio, relógio, widgets, saúde do celular, coach de IA e mapa por academia. Pedem app nativo ou servidor.
+- **Cartão do treino:** `src/ui/cartao.ts` desenha a imagem (story 1080×1920 ou feed 1080×1350) no próprio aparelho, com foto da câmera ou da galeria no fundo. Peso do corpo nunca aparece.

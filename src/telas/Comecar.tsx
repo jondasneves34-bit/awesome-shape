@@ -4,6 +4,7 @@ import { previstos } from '../lib/agenda'
 import { AQUECE, minutosDia, mobilidade, rapida, type Dia } from '../lib/plano'
 import { dataDe } from '../lib/sequencia'
 import { ir } from '../ui/pecas'
+import { Vidro } from '../vidro/Vidro'
 
 export interface Opcao { rotulo: string; tipo: Tipo; dia: Dia; origem: Origem }
 
@@ -34,7 +35,7 @@ export function Comecar() {
   const [n, escolhe] = useState(0)
   const lista = opcoesDe(e, dataDe())
   const o = lista[Math.min(n, lista.length - 1)]
-  const play = (nome: string, toca: () => void) => <button class="play" aria-label={nome} onClick={toca}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" /></svg></button>
+  const play = (nome: string, toca: () => void) => <button class="play" data-glass-host="" aria-label={nome} onClick={toca}><Vidro cor /><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" /></svg></button>
   if (e.ativa) return (
     <main class="comecar"><h1>Treino em andamento</h1><p>{e.ativa.dia.nome}. O cronômetro parou quando você saiu e volta de onde estava.</p>{play('Continuar treino', () => ir('/treino'))}<b class="toque">Continuar</b></main>
   )

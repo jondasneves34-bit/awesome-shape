@@ -1,4 +1,4 @@
-import { comCarga, ex, EXERCICIOS, incomoda, porTempo, type Dor, type Exercicio, type Sexo } from './base'
+import { comCarga, ex, incomoda, porTempo, todos, type Dor, type Exercicio, type Sexo } from './base'
 
 export type Objetivo = 'musculo' | 'forca' | 'condicionar' | 'saude'
 export type Modo = 'musculacao' | 'calistenia' | 'mista'
@@ -29,6 +29,8 @@ export interface Item {
   /** Repetições que devem sobrar. */
   rir: number
   esc?: string
+  /** Feito em dupla com o próximo, sem descanso entre os dois. */
+  sup?: boolean
 }
 export interface Dia { nome: string; cor: Cor; itens: Item[] }
 
@@ -134,9 +136,25 @@ const MODELOS: Record<string, [nome: string, cor: Cor, slots: Slot[]]> = {
 const DIVISAO: Record<number, string[]> = { 1: ['A'], 2: ['A', 'B'], 3: ['A', 'B', 'C'], 4: ['supA', 'infA', 'supB', 'infB'], 5: ['emp', 'pux', 'per', 'supA', 'infB'], 6: ['emp', 'pux', 'per', 'emp', 'pux', 'per'] }
 
 export function gerar(p: Perfil): Dia[] {
-  if (p.restrito) return []
+  return p.restrito ? [] : montar(DIVISAO[Math.min(6, Math.max(1, p.dias.length))], p)
+}
+
+/** Divisões conhecidas, com os exercícios escolhidos para o equipamento e o nível da pessoa. */
+export const PRONTOS: { nome: string; sobre: string; dias: string[] }[] = [
+  { nome: 'Corpo todo', sobre: '3 treinos. Bom para quem treina de 2 a 3 dias.', dias: ['A', 'B', 'C'] },
+  { nome: 'Superior e inferior', sobre: '4 treinos. Cada músculo duas vezes em 4 dias.', dias: ['supA', 'infA', 'supB', 'infB'] },
+  { nome: 'Empurrar, puxar e pernas', sobre: '3 treinos. Pede de 5 a 6 dias para repetir a volta.', dias: ['emp', 'pux', 'per'] },
+  { nome: '5×5', sobre: '2 treinos alternados, com poucos exercícios e séries de 5. Pede técnica firme.', dias: ['5a', '5b'] },
+]
+const CINCO: Record<string, Slot[]> = { '5a': ['agacha', 'supino', 'remada'], '5b': ['agacha', 'desenv', 'dobradica'] }
+export function modelo(dias: string[], p: Perfil): Dia[] {
+  if (!CINCO[dias[0]]) return montar(dias, p)
+  return dias.map((c, k) => ({ nome: `5×5 ${'AB'[k]}`, cor: 'verde', itens: CINCO[c].flatMap((s) => { const i = escolher(s, 0, p, []); return i ? [comCarga(ex(i.ex)) ? { ...i, s: 5, lo: 5, hi: 5, r: 180, rir: 2 } : i] : [] }) }))
+}
+
+function montar(dias: string[], p: Perfil): Dia[] {
   const vezes: Partial<Record<Slot, number>> = {}
-  return DIVISAO[Math.min(6, Math.max(1, p.dias.length))].map((chave) => {
+  return dias.map((chave) => {
     const [nome, cor, slots] = MODELOS[chave]
     const itens: Item[] = []
     const finaliza = p.objetivo === 'condicionar' ? final(p) : null
@@ -216,7 +234,7 @@ export function equivalentes(id: string, p: Perfil): Exercicio[] {
     const soma = e.m.reduce((t, [m, v]) => t + Math.min(v, nos.get(m) ?? 0), 0)
     return soma / Math.max(e.m.reduce((t, [, v]) => t + v, 0), o.m.reduce((t, [, v]) => t + v, 0)) + (o.familia === e.familia ? 0.3 : 0)
   }
-  return EXERCICIOS.filter((o) => o.id !== id && o.p !== 'Mobility' && o.m[0][0] === e.m[0][0] && disponivel(o, p) && porTempo(o) === porTempo(e))
+  return todos().filter((o) => o.id !== id && o.p !== 'Mobility' && o.m[0][0] === e.m[0][0] && disponivel(o, p) && porTempo(o) === porTempo(e))
     .map((o) => [parecido(o), o] as const).sort((a, b) => b[0] - a[0]).slice(0, 12).map(([, o]) => o)
 }
 

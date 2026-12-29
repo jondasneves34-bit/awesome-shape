@@ -53,6 +53,14 @@ interface Loaded {
   rigid: THREE.Mesh[]
 }
 
+/** Entre duas direções da câmera, dando a volta no corpo em vez de passar por cima dele. */
+function volta(de: THREE.Vector3, para: THREE.Vector3, t: number) {
+  const a = new THREE.Spherical().setFromVector3(de)
+  const b = new THREE.Spherical().setFromVector3(para)
+  const giro = THREE.MathUtils.euclideanModulo(b.theta - a.theta + Math.PI, 2 * Math.PI) - Math.PI
+  return new THREE.Vector3().setFromSphericalCoords(1, a.phi + (b.phi - a.phi) * t, a.theta + giro * t)
+}
+
 /** Plays one exercise at a time in a canvas. */
 export class ExercisePlayer {
   readonly library: Library
@@ -101,6 +109,8 @@ export class ExercisePlayer {
     }
     this.controls = new OrbitControls(this.camera, canvas)
     this.controls.enablePan = false
+    // O corpo só gira para os lados (ver `look`). O dedo para cima ou para baixo rola a página.
+    canvas.style.touchAction = 'pan-y'
     this.controls.autoRotateSpeed = 1
     this.controls.addEventListener('start', () => {
       this.move = null
@@ -419,7 +429,7 @@ export class ExercisePlayer {
         const t = ease(Math.min(1, move.time / 0.44))
         this.look({
           target: move.from.target.clone().lerp(move.to.target, t),
-          from: move.from.from.clone().lerp(move.to.from, t).normalize(),
+          from: volta(move.from.from, move.to.from, t),
           distance: move.from.distance + (move.to.distance - move.from.distance) * t,
         })
         if (t === 1) this.move = null
@@ -452,6 +462,8 @@ export class ExercisePlayer {
     this.controls.target.copy(target)
     this.camera.position.copy(target).addScaledVector(from, distance)
     this.camera.lookAt(target)
+    // A inclinação é a da vista: arrastar não muda.
+    this.controls.minPolarAngle = this.controls.maxPolarAngle = from.angleTo(this.camera.up)
   }
 
   private go(to: View) {

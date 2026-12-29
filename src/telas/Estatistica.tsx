@@ -4,17 +4,19 @@ import { EMBLEMAS, feitos, mudar, sequencia, useEstado, type Estado } from '../e
 import { comCarga, ex } from '../lib/base'
 import { andamento, TEXTO } from '../lib/desafios'
 import { fadiga, fadigaPlanejada, forca, forcaPlanejada, kgDe, seriesFeitas, seriesPlanejadas, tempos } from '../lib/numeros'
+import { curva, marcas } from '../lib/treino'
 import { barrasFechadas, corrente, dataDe, diaSemana, somar } from '../lib/sequencia'
 import { Boneco } from '../ui/Boneco'
+import { Curva } from '../ui/Curva'
 import { Emblema } from '../ui/Emblema'
 import { Fogo } from '../ui/Fogo'
-import { curta, Folha, kg, relogio } from '../ui/pecas'
+import { Botao, Seletor, curta, Folha, kg, relogio } from '../ui/pecas'
 import { Peso } from './Peso'
 import { Volume } from './Plano'
 
 type P = { e: Estado; hoje: string }
 const Escolha = ({ rotulo, opcoes, valor, muda }: { rotulo: string; opcoes: string[]; valor: number; muda: (i: number) => void }) => (
-  <div class="seletor" role="group" aria-label={rotulo}>{opcoes.map((o, i) => <button key={o} aria-pressed={i === valor} onClick={() => muda(i)}>{o}</button>)}</div>
+  <Seletor rotulo={rotulo} valor={String(valor)} muda={(i) => muda(Number(i))} opcoes={opcoes.map((o, i) => [String(i), o] as const)} />
 )
 
 function Chama({ e, hoje }: P) {
@@ -146,10 +148,33 @@ function Cargas({ e }: P) {
   return lista.length ? <ul class="linhas">{lista.map(([id, v]) => <li key={id}><a href={`#/ex/${id}`}>{ex(id).n}</a><span>{kg(v[0])} → <b>{kg(v[v.length - 1])}</b></span></li>)}</ul> : <p class="vazio">Aparece quando você repetir um exercício com peso.</p>
 }
 
+/** Os exercícios com mais força estimada e quanto isso é do peso do corpo. */
+function Marcas({ e }: P) {
+  const corpo = e.pesos[e.pesos.length - 1]?.kg
+  const lista = [...new Set(e.log.flatMap((s) => s.ex.map((x) => x.id)))].map((id) => [id, marcas(e.log, id)] as const).filter(([, m]) => m.kg > 0).sort((a, b) => b[1].rm - a[1].rm || b[1].kg - a[1].kg).slice(0, 8)
+  if (!lista.length) return <p class="vazio">Aparece depois do seu primeiro exercício com peso.</p>
+  const [id] = lista.map(([i]) => [i, curva(e.log, i).pontos] as const).sort((a, b) => b[1].length - a[1].length)[0]
+  const { pontos } = curva(e.log, id)
+  return (<>
+    {pontos.length > 1 && <><p><b>{ex(id).n}</b>, força estimada</p><Curva pontos={pontos} texto={kg} rotulo={`Força estimada em ${ex(id).n}`} /></>}
+    <ul class="linhas">{lista.map(([i, m]) => <li key={i}><a href={`#/ex/${i}`}>{ex(i).n}</a><span><b>{kg(m.kg)}</b>{corpo ? `, ${Math.round((m.kg / corpo) * 100)}% do corpo` : ''}</span></li>)}</ul>
+    {!corpo && <p class="miudo">Registre seu peso em Peso e meta para comparar a carga com o corpo.</p>}
+  </>)
+}
+
+function Total({ e, hoje }: P) {
+  const total = Math.round(e.log.reduce((t, s) => t + kgDe(s), 0))
+  const mes = Math.round(e.log.filter((s) => s.d.startsWith(hoje.slice(0, 7))).reduce((t, s) => t + kgDe(s), 0))
+  // Em toneladas a partir de 10 mil quilos, para o número caber.
+  const texto = (n: number) => (n >= 10000 ? (n / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : n.toLocaleString('pt-BR'))
+  const un = (n: number) => (n >= 10000 ? 'toneladas' : 'kg')
+  return total ? <dl class="numeros"><div><dt>{un(total)} na vida</dt><dd>{texto(total)}</dd></div><div><dt>{un(mes)} neste mês</dt><dd>{texto(mes)}</dd></div></dl> : <p class="vazio">Soma o peso de todas as repetições, desde o primeiro treino com carga.</p>
+}
+
 /** Quadros disponíveis, na ordem da tela. Os visíveis ficam em `quadros`; os três últimos começam ocultos. */
 const TODOS: [string, string, (p: P) => ComponentChildren][] = [
   ['fogo', 'Sua semana', Chama], ['emblemas', 'Emblemas', Emblemas], ['desafios', 'Desafios do mês', Mes], ['atividade', 'Atividade', Atividade],
-  ['musculos', 'Músculos', Musculos], ['tempo', 'Tempo de treino', Tempo], ['recordes', 'Recordes', Recordes], ['cargas', 'Evolução das cargas', Cargas], ['peso', 'Peso e meta', () => <Peso />],
+  ['musculos', 'Músculos', Musculos], ['tempo', 'Tempo de treino', Tempo], ['recordes', 'Recordes', Recordes], ['cargas', 'Evolução das cargas', Cargas], ['marcas', 'Cargas máximas', Marcas], ['total', 'Total levantado', Total], ['peso', 'Peso e meta', () => <Peso />],
 ]
 
 export function Estatistica() {
@@ -163,10 +188,12 @@ export function Estatistica() {
       <header class="cabeca"><h1>Estatística</h1><a href="#/ajustes">Ajustes</a></header>
       {visiveis.map(([id, nome, Q]) => id === 'peso' ? <Peso key={id} /> : <section key={id} class="quadro"><h2>{nome}</h2><Q e={e} hoje={hoje} /></section>)}
       {!visiveis.length && <p>Você ocultou todos os quadros.</p>}
-      <button class="secundario" onClick={() => abre(true)}>Personalizar quadros</button>
+      <Botao leve onClick={() => abre(true)}>Personalizar quadros</Botao>
+      <Botao leve href="#/historico">Histórico de treinos</Botao>
+      <Botao leve href="#/fotos">Fotos de progresso</Botao>
       <Folha aberta={folha} fechar={() => abre(false)} titulo="O que mostrar">
         <div class="lista-marca">{TODOS.map(([id, nome]) => <label key={id} class="marca"><input type="checkbox" checked={e.quadros.includes(id)} onChange={() => alterna(id)} />{nome}</label>)}</div>
-        <button class="principal" onClick={() => abre(false)}>Pronto</button>
+        <Botao onClick={() => abre(false)}>Pronto</Botao>
       </Folha>
     </main>
   )

@@ -4,7 +4,7 @@ import { andado, anotar, chegada, chegou, diasEntre, ritmo, type Meta, type Peso
 import { treinou } from '../lib/agenda'
 import { dataDe } from '../lib/sequencia'
 import { Confete } from '../ui/Confete'
-import { curta, Folha, kg, Passo } from '../ui/pecas'
+import { Botao, curta, Folha, kg, Passo } from '../ui/pecas'
 
 const L = 340, A = 196, ESQ = 34, DIR = 12, CIMA = 22, BAIXO = 26
 
@@ -66,7 +66,7 @@ function Formulario({ fechar, chegar }: { fechar: () => void; chegar: () => void
       <Passo rotulo="meta de peso" unidade="kg de meta" valor={meta} muda={mudaMeta} passo={0.5} max={350} />
       {nova && meta === peso && <p class="miudo">Escolha uma meta diferente do peso de hoje.</p>}
       {nova && valido && Math.abs(meta - peso) / peso > 0.15 && <p class="alerta">É uma mudança grande. Vá por etapas, com metas menores, e converse com um médico ou nutricionista.</p>}
-      <button class="principal" disabled={!valido} onClick={salvar}>Salvar</button>
+      <Botao disabled={!valido} onClick={salvar}>Salvar</Botao>
     </div>
   )
 }
@@ -87,11 +87,11 @@ export function Peso() {
         <p class="destaque">{meta.feita ? <>Meta de <b>{kg(meta.kg)}</b> alcançada em {curta(meta.feita)}.</> : <><b>{falta === 0 ? 'Quase lá' : `Faltam ${kg(falta)}`}</b> para a meta. Você já andou {Math.round(andado(meta, ultimo.kg) * 100)}% do caminho.</>}</p>
         <Grafico pesos={pesos} meta={meta} />
         {!meta.feita && <p>No ritmo que preserva músculo, cerca de {kg(ritmo(ultimo.kg, meta.kg))} por semana, você chega por volta de {curta(chegada(ultimo, meta.kg), true)}. O peso oscila de um dia para o outro: olhe a linha, não o ponto.</p>}
-        <button class="secundario" onClick={() => abre(true)}>{meta.feita ? 'Definir nova meta' : ultimo.d === dataDe() ? 'Corrigir peso ou meta' : 'Registrar peso de hoje'}</button>
+        <Botao leve onClick={() => abre(true)}>{meta.feita ? 'Definir nova meta' : ultimo.d === dataDe() ? 'Corrigir peso ou meta' : 'Registrar peso de hoje'}</Botao>
         {pesos.length > 1 && <details><summary>Todos os registros</summary><ul class="linhas">{[...pesos].reverse().map((p) => <li key={p.d}>{curta(p.d, true)}<span>{kg(p.kg)} <button class="link" aria-label={`Apagar o registro de ${curta(p.d)}`} onClick={() => mudar((s) => ({ pesos: s.pesos.filter((o) => o.d !== p.d) }))}>Apagar</button></span></li>)}</ul></details>}
       </> : <>
         <p>Diga seu peso de hoje e aonde quer chegar. O app desenha o caminho e comemora com você na chegada.</p>
-        <button class="secundario" onClick={() => abre(true)}>Adicionar peso e meta</button>
+        <Botao leve onClick={() => abre(true)}>Adicionar peso e meta</Botao>
       </>}
       <Folha aberta={aberto} fechar={() => abre(false)} titulo="Peso e meta"><Formulario fechar={() => abre(false)} chegar={() => celebra(true)} /></Folha>
       <Folha aberta={festa} fechar={() => celebra(false)} titulo="Você chegou lá!">
@@ -100,7 +100,7 @@ export function Peso() {
           <p class="numero">{kg(ultimo.kg)}</p>
           <p class="grande">Parabéns! Você saiu de {kg(meta.de)} e alcançou a meta em {semanas === 1 ? 'uma semana' : `${semanas} semanas`}{treinos ? `, com ${treinos} ${treinos === 1 ? 'dia' : 'dias'} de treino no caminho` : ''}.</p>
           <p>Isso não foi sorte. Foi você aparecendo de novo, inclusive nos dias sem vontade. Guarde este momento: quem fez isso uma vez sabe fazer de novo.</p>
-          <button class="principal" onClick={() => celebra(false)}>Continuar</button>
+          <Botao onClick={() => celebra(false)}>Continuar</Botao>
         </div>}
       </Folha>
     </section>

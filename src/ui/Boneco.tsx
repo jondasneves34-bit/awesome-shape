@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ExercisePlayer } from '../player'
 import { MUSCULOS, type Sexo } from '../lib/base'
+import { Vidro } from '../vidro/Vidro'
 
 /** Na mesma ordem do mapa gerado por scripts/mapa.mjs. */
 export const NOMES = Object.keys(MUSCULOS).sort()
@@ -40,7 +41,7 @@ export function Boneco({ sexo, forca, toca, cor = '#d3281f', rotulo }: { sexo: S
         {fase === 'carregando' && <p class="aviso3d" role="status">Carregando o corpo</p>}
         {fase === 'falhou' && <p class="aviso3d">O 3D não carregou. {toca ? 'Use a lista de músculos abaixo.' : 'Os números abaixo continuam valendo.'}</p>}
       </div>
-      <button class="girar" disabled={fase !== 'pronto'} onClick={() => { player.current?.virar(!costas); vira(!costas) }}>{costas ? 'Ver frente' : 'Ver costas'}</button>
+      <button class="girar" data-glass-host="" disabled={fase !== 'pronto'} onClick={() => { player.current?.virar(!costas); vira(!costas) }}><Vidro />{costas ? 'Ver frente' : 'Ver costas'}</button>
     </div>
   )
 }

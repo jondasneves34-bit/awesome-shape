@@ -8,5 +8,10 @@
 | [workout-motion-gifs](https://github.com/RomashkaHEHE/workout-motion-gifs) | Quatro animações | CC0 |
 | [Archivo](https://github.com/Omnibus-Type/Archivo) | Fonte | OFL 1.1 (`public/licencas/Archivo-OFL.txt`) |
 | [Literata](https://github.com/googlefonts/literata) | Fonte dos textos longos | OFL 1.1 (`public/licencas/Literata-OFL.txt`) |
+| [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass), © Bilal Gürsen | Vidro da barra de abas, dos botões e dos seletores (`src/vidro/kit`) | MIT (`src/vidro/kit/LICENSE.txt`) |
 | [GSAP](https://gsap.com) | Animações da interface | [Licença padrão, sem custo](https://gsap.com/standard-license) |
 | [three.js](https://threejs.org), [Preact](https://preactjs.com) | 3D e interface | MIT |
+
+## Inspiração
+
+Histórico editável, montagem da barra, recordes, semana leve, importação e fotos de progresso foram inspirados no [openGym](https://github.com/DuarteSantos8/openGym) (AGPL-3.0). Nenhum código, texto ou imagem dele foi usado.

@@ -1,11 +1,13 @@
 import { ligado } from '../lib/amigos'
 import { useMemo, useState } from 'preact/hooks'
 import { comecar, mudar, useEstado } from '../estado'
-import { previstos, regioes, semana, sugerir, type Previsto } from '../lib/agenda'
+import { previstos, regioes, semana, semanaLeve, sugerir, type Previsto } from '../lib/agenda'
 import { ex, MUSCULOS, porTempo } from '../lib/base'
-import { AQUECE, equivalentes, minutosDe, minutosDia, prescrever, type Cor, type Dia } from '../lib/plano'
+import { AQUECE, equivalentes, minutosDe, minutosDia, modelo, prescrever, PRONTOS, type Cor, type Dia } from '../lib/plano'
+import { desempacotar, empacotar } from '../lib/planilha'
 import { dataDe } from '../lib/sequencia'
-import { faixa, Folha, ir, longa, Passo } from '../ui/pecas'
+import { Arquivo, baixar } from '../ui/Arquivo'
+import { Botao, Seletor, faixa, Folha, ir, longa, Passo } from '../ui/pecas'
 import { Enviar } from './Amigos'
 import { Busca } from './Exercicios'
 
@@ -33,7 +35,7 @@ function Planejar({ data, hoje, fechar }: { data: string; hoje: string; fechar: 
   const lista = (d: Dia) => <ul class="linhas">{d.itens.map((i) => <li key={i.ex}><a href={`#/ex/${i.ex}`}>{ex(i.ex).n}</a><span>{i.s > 1 && `${i.s} × `}{faixa(i.lo, i.hi, porTempo(ex(i.ex)) || i.r === 0)}</span></li>)}</ul>
   const marcar = (d: Dia) => { mudar((s) => ({ agenda: { ...s.agenda, [data]: d } })); fechar() }
   const tirar = () => { mudar((s) => { const { [data]: _, ...agenda } = s.agenda; return { agenda } }); fechar() }
-  if (marcado) return <><p>{marcado.nome}: {quantos(marcado)}, {minutosDia(marcado)} minutos.</p>{lista(marcado)}<button class="secundario" onClick={tirar}>Tirar deste dia</button></>
+  if (marcado) return <><p>{marcado.nome}: {quantos(marcado)}, {minutosDia(marcado)} minutos.</p>{lista(marcado)}<Botao leve onClick={tirar}>Tirar deste dia</Botao></>
   const outros = e.perfil!.restrito ? [] : [...e.meus, ...e.plano].filter((d) => d.itens.length)
   return (<>
     <p>Sugestões para você neste dia, pensando no treino da véspera, no do dia seguinte e no que falta na sua semana.</p>
@@ -41,7 +43,7 @@ function Planejar({ data, hoje, fechar }: { data: string; hoje: string; fechar: 
       <details key={dia.nome} class="ideia" open={i === 0}>
         <summary><b>{dia.nome}</b><span>{quantos(dia)}, {minutosDia(dia)} min</span></summary>
         <p>{porque}</p>{lista(dia)}
-        <button class="principal" onClick={() => marcar(dia)}>Marcar {dia.nome.toLowerCase()}</button>
+        <Botao onClick={() => marcar(dia)}>Marcar {dia.nome.toLowerCase()}</Botao>
       </details>
     ))}
     {outros.length > 0 && <><h3>Ou um treino que você já tem</h3><ul class="linhas">{outros.map((d, i) => <li key={i}><button class="linha" onClick={() => marcar(d)}><span>{d.nome}</span><em>{quantos(d)}</em></button></li>)}</ul></>}
@@ -70,6 +72,14 @@ export function Plano() {
   const hoje = dataDe()
   const [s, vai] = useState(0)
   const [aberto, abre] = useState('')
+  const [modelos, mostra] = useState(false)
+  const [aviso, avisa] = useState('')
+  const receberArquivo = async (f: File) => {
+    const dias = desempacotar(await f.text())
+    if (!dias) return avisa('Este arquivo não tem treinos do Awesome Shape. Nada mudou.')
+    mudar((x) => ({ meus: [...x.meus, ...dias] }))
+    avisa(dias.length === 1 ? 'Treino guardado em Montados por você.' : `${dias.length} treinos guardados em Montados por você.`)
+  }
   const fila = useMemo(() => previstos(e, hoje, 14), [e, hoje])
   const criar = () => {
     mudar((x) => ({ meus: [...x.meus, { nome: `Meu treino ${x.meus.length + 1}`, cor: 'verde', itens: [] }] }))
@@ -79,13 +89,24 @@ export function Plano() {
     <main>
       <h1>Seu plano</h1>
       {!e.plano.length && <p class="alerta">O treino de força está guardado até a liberação do seu médico. Quando tiver, avise em <a href="#/ajustes">Ajustes</a>.</p>}
-      <div class="seletor" role="group" aria-label="Semana">{['Esta semana', 'Próxima semana'].map((n, i) => <button key={n} aria-pressed={s === i} onClick={() => vai(i)}>{n}</button>)}</div>
+      <Seletor rotulo="Semana" valor={s ? '1' : '0'} muda={(i) => vai(Number(i))} opcoes={[['0', 'Esta semana'], ['1', 'Próxima semana']]} />
+      {semanaLeve(e, semana(hoje, s)[0]) && <p class="faixa-aviso">Semana leve: os treinos do plano vêm com metade das séries e 10% menos peso.</p>}
       <ol class="agenda">{semana(hoje, s).map((d) => <li key={d}><DiaDaSemana d={d} hoje={hoje} x={fila.get(d)} abrir={() => abre(d)} /></li>)}</ol>
       {e.plano.length > 0 && <p class="miudo">Toque em um treino para trocar, tirar ou acrescentar exercícios. Se você perder um dia, o treino passa para o próximo.</p>}
       {!e.perfil!.restrito && <>
         <h2>Montados por você</h2>
         {e.meus.length > 0 && <ol class="resumo">{e.meus.map((d, i) => <li key={i}><a href={`#/meus/${i}`}><i class={`cor ${d.cor}`} /><div><b>{d.nome}</b><span>{d.itens.length ? `${quantos(d)}, ${minutosDe(d.itens)} min` : 'Vazio'}</span></div></a></li>)}</ol>}
-        <button class="secundario" onClick={criar}>Montar um treino</button>
+        <Botao leve onClick={criar}>Montar um treino</Botao>
+        <Botao leve onClick={() => mostra(true)}>Ver modelos prontos</Botao>
+        <h2>Compartilhar</h2>
+        {aviso && <p class="faixa-aviso" role="status">{aviso}</p>}
+        <p>Guarde seu plano em um arquivo para mandar a alguém, ou abra um que você recebeu. Suas cargas não vão.</p>
+        <div class="dupla"><Botao leve disabled={!e.plano.length} onClick={() => baixar('awesome-shape-plano.json', 'application/json', empacotar(e.plano))}>Salvar plano</Botao><Arquivo rotulo="Abrir arquivo" aceita="application/json,.json" nome="Arquivo de treinos" escolher={(f) => void receberArquivo(f)} /></div>
+        <Folha aberta={modelos} fechar={() => mostra(false)} titulo="Modelos prontos">
+          <p>Os exercícios já vêm no seu equipamento e nível. Depois, mude o que quiser.</p>
+          {PRONTOS.map((m) => { const dias = modelo(m.dias, e.perfil!); return <section key={m.nome}><h3>{m.nome}</h3><p>{m.sobre}</p>
+            <div class="dupla"><Botao leve aria-label={`Guardar ${m.nome}`} onClick={() => { mudar((x) => ({ meus: [...x.meus, ...dias] })); mostra(false) }}>Guardar</Botao><Botao aria-label={`Usar ${m.nome} no plano`} onClick={() => { if (confirm(`Trocar seu plano da semana por "${m.nome}"? O plano atual vai para Montados por você.`)) { mudar((x) => ({ meus: [...x.meus, ...x.plano], plano: dias, prox: 0 })); mostra(false) } }}>Usar no plano</Botao></div></section> })}
+        </Folha>
       </>}
       <Folha aberta={!!aberto} fechar={() => abre('')} titulo={aberto ? longa(aberto).replace(/^./, (c) => c.toUpperCase()) : ''}><Planejar data={aberto} hoje={hoje} fechar={() => abre('')} /></Folha>
     </main>
@@ -114,22 +135,24 @@ export function EditarDia({ lista, i }: { lista: Lista; i: number }) {
         <div class="fichas" role="group" aria-label="Tipo de treino">{CORES.map(([c, n]) => <button key={c} aria-pressed={d.cor === c} onClick={() => salva({ cor: c })}><i class={`cor ${c}`} />{n}</button>)}</div>
       </> : <h1>{d.nome}</h1>}
       <p>{d.itens.length ? `${minutosDe(d.itens)} minutos` : 'Escolha os exercícios. Comece pelos que movem mais de uma articulação.'}</p>
-      <ul class="linhas">{d.itens.map((o, k) => { const x = ex(o.ex); return <li key={o.ex}><button class="linha" onClick={() => abre(k)}><span>{x.n}</span><em>{o.s} × {faixa(o.lo, o.hi, porTempo(x))}</em></button></li> })}</ul>
-      <button class="secundario" onClick={() => soma(true)}>Acrescentar exercício</button>
-      {d.itens.length > 0 && <button class="principal" onClick={() => { comecar(d, lista === 'plano' ? 'treino' : 'livre', { lista, i }, AQUECE[d.cor]); ir('/treino') }}>Começar este treino</button>}
+      <ul class="linhas">{d.itens.map((o, k) => { const x = ex(o.ex); return <li key={o.ex}><button class="linha" onClick={() => abre(k)}><span>{x.n}</span><em>{o.sup && k < d.itens.length - 1 ? 'em dupla, ' : ''}{o.s} × {faixa(o.lo, o.hi, porTempo(x))}</em></button></li> })}</ul>
+      <Botao leve onClick={() => soma(true)}>Acrescentar exercício</Botao>
+      {d.itens.length > 0 && <Botao onClick={() => { comecar(d, lista === 'plano' ? 'treino' : 'livre', { lista, i }, AQUECE[d.cor]); ir('/treino') }}>Começar este treino</Botao>}
       {ligado && d.itens.length > 0 && <button class="link" onClick={() => envia(true)}>Enviar a um amigo</button>}
+      {d.itens.some((o) => !ex(o.ex).meu) && <button class="link" onClick={() => baixar('awesome-shape-treino.json', 'application/json', empacotar([d]))}>Salvar em arquivo</button>}
       {lista === 'meus' && <button class="link" onClick={() => { if (confirm(`Apagar "${d.nome}"?`)) { ir('/plano'); mudar((s) => ({ meus: s.meus.filter((_, k) => k !== i) })) } }}>Apagar treino</button>}
 
       <Enviar dia={d} aberta={enviando} fechar={() => envia(false)} />
       <Folha aberta={!!item} fechar={fechar} titulo={item ? ex(item.ex).n : ''}>
         {item && (trocando
-          ? <ul class="linhas">{equivalentes(item.ex, e.perfil!).filter((o) => !d.itens.some((y) => y.ex === o.id)).map((o) => <li key={o.id}><button class="linha" onClick={() => { salva({ itens: d.itens.map((y, k) => (k === aberto ? { ...prescrever(o, e.perfil!, item.r > 60), s: item.s } : y)) }); fechar() }}>{o.n}</button></li>)}</ul>
+          ? <ul class="linhas">{equivalentes(item.ex, e.perfil!).filter((o) => !d.itens.some((y) => y.ex === o.id)).map((o) => <li key={o.id}><button class="linha" onClick={() => { salva({ itens: d.itens.map((y, k) => (k === aberto ? { ...prescrever(o, e.perfil!, item.r > 60), s: item.s, sup: item.sup } : y)) }); fechar() }}>{o.n}</button></li>)}</ul>
           : <div class="pilha">
             <Passo rotulo="séries" valor={item.s} muda={(s) => mudaItem({ s })} min={1} max={8} />
             <Passo rotulo={porTempo(ex(item.ex)) ? 'segundos no máximo' : 'repetições no máximo'} valor={item.hi} muda={(hi) => mudaItem({ hi, lo: Math.min(item.lo, hi) })} min={1} max={porTempo(ex(item.ex)) ? 600 : 50} passo={porTempo(ex(item.ex)) ? 5 : 1} />
             <Passo rotulo="segundos de descanso" valor={item.r} muda={(r) => mudaItem({ r })} passo={15} max={300} />
-            <button class="secundario" onClick={() => troca(true)}>Trocar por um parecido</button>
-            <div class="dupla"><button class="secundario" disabled={!aberto} onClick={() => mover(aberto! - 1)}>Subir</button><button class="secundario" disabled={aberto === d.itens.length - 1} onClick={() => mover(aberto! + 1)}>Descer</button></div>
+            {aberto! < d.itens.length - 1 && <label class="marca"><input type="checkbox" checked={!!item.sup} onChange={() => mudaItem({ sup: item.sup ? undefined : true })} />Em dupla com o próximo, sem descanso entre os dois</label>}
+            <Botao leve onClick={() => troca(true)}>Trocar por um parecido</Botao>
+            <div class="dupla"><Botao leve disabled={!aberto} onClick={() => mover(aberto! - 1)}>Subir</Botao><Botao leve disabled={aberto === d.itens.length - 1} onClick={() => mover(aberto! + 1)}>Descer</Botao></div>
             <a class="link" href={`#/ex/${item.ex}`}>Ver o exercício</a>
             <button class="link" onClick={() => { salva({ itens: d.itens.filter((_, k) => k !== aberto) }); fechar() }}>Tirar do treino</button>
           </div>)}

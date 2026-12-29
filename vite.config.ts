@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 import preact from '@preact/preset-vite'
 import { defineConfig, type Plugin } from 'vite'
 
@@ -13,4 +14,4 @@ const offline = (): Plugin => ({
     writeFileSync('dist/sw.js', readFileSync('src/sw.js', 'utf8').replace('__LISTA__', JSON.stringify(lista)).replace('__VERSAO__', versao))
   },
 })
-export default defineConfig({ base: './', plugins: [preact(), offline()], build: { target: 'es2022', chunkSizeWarningLimit: 900 }, test: { include: ['testes/*.test.ts'], testTimeout: 30000 } } as never)
+export default defineConfig({ base: './', plugins: [preact({ reactAliasesEnabled: false }), offline()], resolve: { alias: { react: fileURLToPath(new URL('./src/vidro/react.ts', import.meta.url)) } }, build: { target: 'es2022', chunkSizeWarningLimit: 900 }, test: { include: ['testes/*.test.ts'], testTimeout: 30000 } } as never)

@@ -1,7 +1,8 @@
 import { comCarga, ex, porTempo } from './base'
 import { degrauPerto, ESCADAS, type Item, type Perfil } from './plano'
 
-export type Serie = [reps: number, kg: number]
+/** `rir` é quantas repetições a pessoa diz que ainda dava, quando ela anota o esforço. */
+export type Serie = [reps: number, kg: number, rir?: number]
 export interface Carga { kg: number; falhas: number }
 export type Acao = 'comeca' | 'sobe' | 'mantem' | 'desce' | 'avanca' | 'recua'
 export interface Resultado { acao: Acao; carga: Carga; item: Item }

@@ -6,13 +6,17 @@ import { guardarOffline } from './lib/offline'
 import { AQUECE, mobilidade } from './lib/plano'
 import { POSE } from './ui/Boneco'
 import { useRota } from './ui/pecas'
+import { Alvo, Lente, Vidro } from './vidro/Vidro'
 import { Ajustes } from './telas/Ajustes'
 import { Amigos } from './telas/Amigos'
 import { Entenda } from './telas/Entenda'
 import { Entrada } from './telas/Entrada'
 import { Detalhe, Exercicios } from './telas/Exercicios'
+import { Fotos } from './telas/Fotos'
+import { EditarSessao, Historico } from './telas/Historico'
 import { Casa } from './telas/Casa'
 import { Comecar } from './telas/Comecar'
+import { Compartilhar } from './telas/Compartilhar'
 import { EditarDia, Plano } from './telas/Plano'
 import { Estatistica } from './telas/Estatistica'
 import { Treino } from './telas/Treino'
@@ -47,23 +51,31 @@ function App() {
 
   useEffect(() => {
     document.documentElement.dataset.tema = e.tema
+    // O vidro relê as cores quando este atributo muda.
+    document.documentElement.dataset.theme = e.tema
     // A barra do celular segue a escolha feita no app, não só a do sistema.
     document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]').forEach((m, i) => { m.content = (e.tema === 'auto' ? i === 1 : e.tema === 'escuro') ? '#0e1115' : '#f3f4f6' })
   }, [e.tema])
 
   // Mantém em dia a sequência que os amigos veem. Quem não criou conta não envia nada.
-  useEffect(() => void publicar(e).catch(() => {}), [e.log, e.seguros, e.presilhas, e.recorde])
+  useEffect(() => void publicar(e).catch(() => {}), [e.log, e.seguros, e.presilhas, e.recorde, e.comparar])
 
   const [, base, id, sub] = rota.split('/')
   if (!e.perfil || base === 'perguntas') return <Entrada />
   if (base === 'treino') return <Treino />
   if (base === 'ex' && sub === 'entenda') return <Entenda key={id} id={id} />
-  const aba = base === 'ex' ? '/exercicios' : base === 'meus' ? '/plano' : base === 'ajustes' ? '/estatistica' : base === 'amigos' ? '/' : `/${base}`
+  const aba = base === 'ex' ? '/exercicios' : base === 'meus' ? '/plano' : ['ajustes', 'historico', 'fotos', 'compartilhar'].includes(base) ? '/estatistica' : base === 'amigos' ? '/' : `/${base}`
   return (<>
     {base === 'plano' && id ? <EditarDia lista="plano" i={Number(id)} /> : base === 'meus' ? <EditarDia lista="meus" i={Number(id)} />
       : base === 'plano' ? <Plano /> : base === 'exercicios' ? <Exercicios /> : base === 'ex' ? <Detalhe key={id} id={id} />
-      : base === 'estatistica' ? <Estatistica /> : base === 'ajustes' ? <Ajustes /> : base === 'amigos' && ligado ? <Amigos key={id} convite={id} /> : base === 'comecar' ? <Comecar /> : <Casa usadas={usadas} />}
-    <nav class="abas" aria-label="Principal">{ABAS.map(([r, n, d]) => <a key={r} href={`#${r}`} class={r === '/comecar' ? 'centro' : undefined} aria-current={aba === r ? 'page' : undefined}><span class="icone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg></span>{n}</a>)}</nav>
+      : base === 'estatistica' ? <Estatistica /> : base === 'historico' ? (id ? <EditarSessao key={id} i={id === 'novo' ? null : Number(id)} /> : <Historico />) : base === 'fotos' ? <Fotos /> : base === 'compartilhar' ? <Compartilhar key={id} i={Number(id)} /> : base === 'ajustes' ? <Ajustes /> : base === 'amigos' && ligado ? <Amigos key={id} convite={id} /> : base === 'comecar' ? <Comecar /> : <Casa usadas={usadas} />}
+    <nav class="abas" aria-label="Principal" data-glass-host="">
+      <Vidro barra />
+      <Lente barra valor={aba} />
+      {ABAS.map(([r, n, d]) => <a key={r} href={`#${r}`} class={r === '/comecar' ? 'centro' : undefined} aria-label={n} aria-current={aba === r ? 'page' : undefined}>
+        <Alvo marcado={aba === r}><span class="icone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d={d} /></svg></span><span>{n}</span></Alvo>
+      </a>)}
+    </nav>
   </>)
 }
 

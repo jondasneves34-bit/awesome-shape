@@ -12,9 +12,11 @@ const pessoa = (id: string, apelido: string, codigo: string, sequencia = 0) => (
 const PERFIL = { modo: 'forca', objetivo: 'massa', nivel: 2, dias: [1, 3, 5], minutos: 45, equip: ['barbell'], dores: ['punho'], sexo: 'male', hora: '18:00', restrito: false }
 const TREINO = { nome: 'Peito da Bia', cor: 'vermelha', itens: [{ ex: 'push-up', s: 3, lo: 8, hi: 12, r: 90, rir: 2 }] }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type E = any
 /** Servidor de mentira, só com o que o app usa. As regras de acesso são testadas no banco de verdade. */
 async function servidor(p: Page) {
-  const b = { perfis: [] as ReturnType<typeof pessoa>[], amizades: [] as { de: string; para: string; aceita: boolean; criada_em: string }[], treinos: [] as object[], recebidos: [] as unknown[], fora: false }
+  const b = { perfis: [] as ReturnType<typeof pessoa>[], amizades: [] as { de: string; para: string; aceita: boolean; criada_em: string }[], treinos: [] as object[], numeros: [] as { id: string; dados: object }[], grupos: [] as E[], pedidosDeGrupo: [] as [string, E][], semPlacar: false, recebidos: [] as unknown[], fora: false }
   await p.route(/supabase\.co\//, async (r) => {
     if (b.fora) return r.abort()
     const q = r.request()
@@ -33,6 +35,21 @@ async function servidor(p: Page) {
     }
     if (rota.endsWith('/rpc/enviar_treino')) { b.recebidos.push(corpo); return r.fulfill({ status: 204, headers: cab }) }
     if (rota.endsWith('/rpc/apagar_conta')) { b.perfis = []; b.amizades = []; return r.fulfill({ status: 204, headers: cab }) }
+    if (/numeros$|_grupos?$/.test(rota) && b.semPlacar) return json({ code: rota.includes('rpc') ? 'PGRST202' : 'PGRST205', message: 'not found' }, 404)
+    if (rota.endsWith('/rpc/meus_grupos')) return json(b.grupos)
+    if (/_grupo$/.test(rota)) {
+      const nome = rota.split('/').pop()!
+      b.pedidosDeGrupo.push([nome, corpo])
+      if (nome === 'criar_grupo') b.grupos.push({ id: 'g1', nome: corpo.nome, aceito: true, convidado_por: null, total: 1, pendentes: corpo.amigos.length, membros: [{ ...b.perfis[0], numeros: null }] })
+      if (nome === 'responder_grupo') { if (corpo.aceita) b.grupos.find((g) => g.id === corpo.grupo).aceito = true; else b.grupos = b.grupos.filter((g) => g.id !== corpo.grupo) }
+      return json('g1')
+    }
+    if (rota.endsWith('/numeros')) {
+      if (q.method() === 'GET') return json(b.numeros)
+      b.numeros = b.numeros.filter((x) => x.id !== EU)
+      if (q.method() === 'POST') b.numeros.push(corpo)
+      return r.fulfill({ status: 201, headers: cab })
+    }
     const tabela = rota.split('/').pop() as 'perfis' | 'amizades' | 'treinos'
     if (q.method() === 'GET') return json(b[tabela])
     if (q.method() === 'POST') { b.perfis.push(pessoa(EU, corpo.apelido, 'ABCDEFGHJK')); return r.fulfill({ status: 201, headers: cab }) }
@@ -140,4 +157,90 @@ test('amigos: sem corte lateral e acessível, no claro e no escuro', async ({ pa
   await expect(bt(page, 'Aceitar')).toBeVisible()
   await confere()
   if (process.env.FOTOS) for (const tema of ['light', 'dark'] as const) { await page.emulateMedia({ colorScheme: tema }); await page.screenshot({ path: `${process.env.FOTOS}/amigos-${tema}.png`, fullPage: true }) }
+})
+
+const segunda = () => { const d = new Date(`${hoje}T12:00Z`); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10) }
+const numeros = (kg: number, extra = {}) => { const p = { dias: 1, kg, reps: 20, min: 50, rec: 1 }; return { semana: { de: segunda(), ...p }, mes: { de: hoje.slice(0, 7), ...p }, marcas: [['push-up', 30, 0]], ultimo: { d: hoje, nome: 'Peito forte', min: 50, kg, ex: [['push-up', 30, 0]] }, ...extra } }
+async function comTurma(page: Page) {
+  const b = await servidor(page)
+  await abrir(page)
+  await criar(page)
+  b.perfis.push(pessoa(BIA, 'Bia', 'BIABIABIAB', 3), pessoa(CAIO, 'Caio', 'CAIOCAIOCA', 9))
+  b.amizades.push({ de: BIA, para: EU, aceita: true, criada_em: hoje }, { de: EU, para: CAIO, aceita: true, criada_em: hoje })
+  await page.evaluate((d) => { const e = JSON.parse(localStorage.getItem('awesome-shape')!); e.log = [{ d, tipo: 'treino', nome: 'Peito', cor: 'vermelha', min: 30, ex: [{ id: 'push-up', s: [[12, 0]] }, { id: 'barbell-bench-press', s: [[10, 60]] }] }]; e.pesos = [{ d, kg: 83.7 }]; localStorage.setItem('awesome-shape', JSON.stringify(e)) }, hoje)
+  await page.reload()
+  await expect(page.getByRole('button', { name: /^Bia/ })).toBeVisible()
+  return b
+}
+
+test('comparar: só sai do celular com a permissão, lado a lado com o amigo, e desligar apaga', async ({ page }) => {
+  const b = await comTurma(page)
+  expect(b.numeros).toEqual([])
+  await page.getByRole('button', { name: /^Bia/ }).click()
+  await expect(page.getByRole('dialog').getByText(/^Ligue Comparar números/)).toBeVisible()
+  await bt(page, 'Fechar').click()
+  b.numeros.push({ id: BIA, dados: numeros(500) })
+  await bt(page, 'Ligado').click()
+  await expect(page.getByRole('status')).toContainText('Comparação ligada')
+  const meu = b.numeros.find((x) => x.id === EU)!
+  expect(meu.dados).toMatchObject({ semana: { kg: 600, reps: 22, min: 30, dias: 1 }, ultimo: { nome: 'Peito' } })
+  expect(JSON.stringify(meu)).not.toContain('83.7')
+
+  await page.getByRole('button', { name: /^Bia/ }).click()
+  const f = page.getByRole('dialog')
+  await expect(f.getByRole('row', { name: '600 kg Carga total 500 kg' })).toBeVisible()
+  await expect(f.getByRole('row', { name: '12 rep. Flexão de braço 30 rep.' })).toBeVisible()
+  await expect(f.getByText(/^Peito forte, /)).toBeVisible()
+  await bt(page, 'Fechar').click()
+  await page.getByRole('button', { name: /^Caio/ }).click()
+  await expect(f.getByText('Caio ainda não ligou a comparação de números.')).toBeVisible()
+  await bt(page, 'Fechar').click()
+  await bt(page, 'Desligado').click()
+  await expect(page.getByRole('status')).toContainText('saíram do servidor')
+  expect(b.numeros.map((x) => x.id)).toEqual([BIA])
+})
+
+test('placar em grupo: cria com três, aceita convite, ordena e sai', async ({ page }) => {
+  const b = await comTurma(page)
+  page.on('dialog', (d) => void d.accept())
+  await bt(page, 'Criar um grupo').click()
+  await page.getByLabel('Nome do grupo').fill('Trio')
+  await page.getByLabel('Bia').check()
+  await expect(bt(page, 'Criar grupo')).toBeDisabled()
+  await page.getByLabel('Caio').check()
+  await bt(page, 'Criar grupo').click()
+  await expect(page.getByText('2 convites sem resposta.')).toBeVisible()
+  expect(b.pedidosDeGrupo[0]).toEqual(['criar_grupo', { nome: 'Trio', amigos: [BIA, CAIO] }])
+
+  await bt(page, 'Ligado').click()
+  await expect(page.getByRole('status')).toContainText('Comparação ligada')
+  Object.assign(b.grupos[0], { pendentes: 0, total: 3, membros: b.perfis.map((p) => ({ ...p, numeros: p.id === BIA ? numeros(900) : null })) })
+  b.grupos.push({ id: 'g2', nome: 'Turma da manhã', aceito: false, convidado_por: 'Bia', total: 4, pendentes: 0, membros: [] })
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Convite: Turma da manhã' })).toBeVisible()
+  await bt(page, 'Recusar').click()
+  await expect(page.getByRole('heading', { name: /^Convite/ })).toBeHidden()
+  await page.getByLabel('Comparar', { exact: true }).selectOption('kg')
+  const lugares = page.locator('.placar-grupo li')
+  await expect(lugares).toHaveText([/1º.*Bia.*900 kg/, /2º.*Ana \(você\).*600 kg/, /–.*Caio.*não compara/])
+  await page.getByLabel('Comparar', { exact: true }).selectOption('seguidos')
+  await expect(lugares.first()).toHaveText(/1º.*Caio.*9 dias/)
+  for (const tema of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: tema, reducedMotion: 'reduce' })
+    expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0].html}`)).toEqual([])
+    if (process.env.FOTOS) await page.screenshot({ path: `${process.env.FOTOS}/placar-${tema}.png`, fullPage: true })
+  }
+  await page.setViewportSize({ width: 320, height: 700 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  await bt(page, 'Sair do grupo').click()
+  await expect(page.getByRole('heading', { name: 'Trio' })).toBeHidden()
+})
+
+test('servidor ainda sem o placar: amigos continuam funcionando', async ({ page }) => {
+  const b = await servidor(page)
+  b.semPlacar = true
+  await abrir(page)
+  await criar(page)
+  await expect(page.getByRole('heading', { name: 'Seus amigos' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Comparar números' })).toBeHidden()
 })

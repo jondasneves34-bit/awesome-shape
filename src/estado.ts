@@ -1,16 +1,18 @@
 import { useLayoutEffect, useState } from 'preact/hooks'
-import { ex, existe, porTempo, type Dor } from './lib/base'
-import { criarMes, TEXTO, type Mes } from './lib/desafios'
+import { semanaLeve } from './lib/agenda'
+import { ex, existe, MUSCULOS, porTempo, registrar, type Dor, type Proprio } from './lib/base'
+import { criarMes, maiorCorrida, TEXTO, type Mes } from './lib/desafios'
 import type { Meta, Peso } from './lib/peso'
 import { avaliar, type Acao, type Carga, type Serie } from './lib/progresso'
 import { acertar, corrente, dataDe, marcar, type Premio } from './lib/sequencia'
+import { aliviar, FERRO, type Ferro } from './lib/treino'
 import { gerar, type Cor, type Dia, type Item, type Perfil } from './lib/plano'
 
 export type Tipo = 'treino' | 'rapido' | 'mobilidade' | 'livre'
-export interface Sessao { d: string; tipo: Tipo; nome: string; cor: Cor; min: number; ex: { id: string; s: Serie[]; /** Segundos gastos no exercício. */ t?: number }[] }
+export interface Sessao { d: string; tipo: Tipo; nome: string; cor: Cor; min: number; ex: { id: string; s: Serie[]; /** Segundos gastos no exercício. */ t?: number }[]; /** Feito em semana leve: não mexe na progressão. */ leve?: boolean }
 /** De onde veio o treino em andamento, para gravar a progressão no lugar certo. */
 export type Origem = { lista: 'plano' | 'meus'; i: number } | null
-export interface Ativa { tipo: Tipo; dia: Dia; origem: Origem; i: number; feitas: Serie[][]; aquece: string[]; descansoAte: number; /** Último toque que marcou tempo. */ marca: number; /** Segundos do aquecimento e de cada exercício. */ antes: number; gasto: number[]; pausada?: number }
+export interface Ativa { tipo: Tipo; dia: Dia; origem: Origem; i: number; feitas: Serie[][]; aquece: string[]; descansoAte: number; /** Último toque que marcou tempo. */ marca: number; /** Segundos do aquecimento e de cada exercício. */ antes: number; gasto: number[]; pausada?: number; leve?: boolean; /** Exercícios que a pessoa pulou. */ pulados?: number[] }
 export interface Estado {
   v: 1
   perfil: Perfil | null
@@ -33,10 +35,17 @@ export interface Estado {
   /** Quadros visíveis na Estatística. */
   quadros: string[]
   tema: Tema
+  ferro: Ferro
+  /** Pergunta quantas repetições sobravam em cada série. */
+  esforco: boolean
+  leve: { cada: number; de: string } | null
+  proprios: Proprio[]
+  /** Mostra os números do treino aos amigos. Só liga com um sim da pessoa. */
+  comparar: boolean
 }
 export type Tema = 'auto' | 'claro' | 'escuro'
 export const QUADROS = ['fogo', 'emblemas', 'desafios', 'atividade', 'musculos', 'tempo']
-const VAZIO: Estado = { v: 1, perfil: null, plano: [], prox: 0, meus: [], cargas: {}, log: [], seguros: [], presilhas: 0, recorde: 0, voltas: 0, aulas: [], ativa: null, agenda: {}, pesos: [], meta: null, desafios: null, quadros: QUADROS, tema: 'auto' }
+const VAZIO: Estado = { v: 1, perfil: null, plano: [], prox: 0, meus: [], cargas: {}, log: [], seguros: [], presilhas: 0, recorde: 0, voltas: 0, aulas: [], ativa: null, agenda: {}, pesos: [], meta: null, desafios: null, quadros: QUADROS, tema: 'auto', ferro: FERRO, esforco: false, leve: null, proprios: [], comparar: false }
 const CHAVE = 'awesome-shape'
 
 const DATA = /^\d{4}-\d\d-\d\d$/
@@ -53,9 +62,14 @@ export function validar(x: unknown): Estado | null {
   if (o.desafios && !(DATA.test(`${o.desafios.mes}-01`) && Array.isArray(o.desafios.lista) && o.desafios.lista.every((d) => d.id in TEXTO && d.meta > 0))) return null
   if (o.quadros && !Array.isArray(o.quadros)) return null
   if (o.tema && !['auto', 'claro', 'escuro'].includes(o.tema)) return null
+  if (o.ferro && !(o.ferro.barra >= 0 && o.ferro.pares && typeof o.ferro.pares === 'object' && Object.values(o.ferro.pares).every((n) => Number.isInteger(n) && n >= 0 && n <= 10))) return null
+  if (o.leve && !(Number.isInteger(o.leve.cada) && o.leve.cada > 1 && DATA.test(o.leve.de))) return null
+  if (o.proprios && !(Array.isArray(o.proprios) && o.proprios.every((p) => /^meu-/.test(p?.id) && typeof p.n === 'string' && p.m in MUSCULOS && Array.isArray(p.eq) && ['carga', 'corpo', 'tempo'].includes(p.medida)))) return null
+  const seus = new Set((o.proprios ?? []).map((p) => p.id))
+  const tem = (id: string) => (/^meu-/.test(id) ? seus.has(id) : existe(id))
   const dias = [...o.plano, ...o.meus, ...Object.values(o.agenda ?? {}), ...(o.ativa ? [o.ativa.dia] : [])]
-  if (!dias.every((d) => typeof d?.nome === 'string' && Array.isArray(d.itens) && d.itens.every((i) => existe(i.ex) && [i.s, i.lo, i.hi, i.r].every(Number.isFinite)))) return null
-  if (!o.log.every((s) => DATA.test(s?.d) && Array.isArray(s.ex) && s.ex.every((e) => existe(e.id) && Array.isArray(e.s)))) return null
+  if (!dias.every((d) => typeof d?.nome === 'string' && Array.isArray(d.itens) && d.itens.every((i) => tem(i.ex) && [i.s, i.lo, i.hi, i.r].every(Number.isFinite)))) return null
+  if (!o.log.every((s) => DATA.test(s?.d) && Array.isArray(s.ex) && s.ex.every((e) => tem(e.id) && Array.isArray(e.s)))) return null
   if (o.perfil && !(Array.isArray(o.perfil.dias) && Array.isArray(o.perfil.equip) && Array.isArray(o.perfil.dores))) return null
   const ativa = o.ativa && { ...o.ativa, marca: o.ativa.marca ?? Date.now(), antes: o.ativa.antes ?? 0, gasto: o.ativa.gasto ?? o.ativa.dia.itens.map(() => 0) }
   return { ...VAZIO, ...o, ativa }
@@ -74,10 +88,13 @@ function ler(): Estado {
 }
 
 let atual = ler()
+registrar(atual.proprios)
 const ouvintes = new Set<() => void>()
 export const estado = () => atual
 export function mudar(f: (e: Estado) => Partial<Estado>) {
+  const antes = atual.proprios
   atual = { ...atual, ...f(atual) }
+  if (atual.proprios !== antes) registrar(atual.proprios)
   try {
     localStorage.setItem(CHAVE, JSON.stringify(atual))
   } catch {
@@ -120,7 +137,9 @@ export function criarPlano(perfil: Perfil) {
 }
 
 export function comecar(dia: Dia, tipo: Tipo, origem: Origem, aquece: string[] = []) {
-  mudar(() => ({ ativa: { tipo, dia, origem, marca: Date.now(), antes: 0, gasto: dia.itens.map(() => 0), i: 0, feitas: dia.itens.map(() => []), aquece, descansoAte: 0 } }))
+  const leve = tipo === 'treino' && semanaLeve(atual, dataDe())
+  if (leve) dia = aliviar(dia)
+  mudar(() => ({ ativa: { ...(leve && { leve }), tipo, dia, origem, marca: Date.now(), antes: 0, gasto: dia.itens.map(() => 0), i: 0, feitas: dia.itens.map(() => []), aquece, descansoAte: 0 } }))
 }
 export const mudarAtiva = (f: (a: Ativa) => Partial<Ativa>) => mudar((e) => (e.ativa ? { ativa: { ...e.ativa, ...f(e.ativa) } } : {}))
 
@@ -151,12 +170,12 @@ export function concluir(): Fim | null {
   const hoje = dataDe()
   const sessao: Sessao = {
     d: hoje, tipo: a.tipo, nome: a.dia.nome, cor: a.dia.cor, min: Math.max(1, Math.round(treinado(a) / 60)),
-    ex: a.dia.itens.map((i, k) => ({ id: i.ex, s: a.feitas[k], t: a.gasto[k] })).filter((x) => x.s.length),
+    ex: a.dia.itens.map((i, k) => ({ id: i.ex, s: a.feitas[k], t: a.gasto[k] })).filter((x) => x.s.length), ...(a.leve && { leve: true }),
   }
   const cargas = { ...e.cargas }
   const mudancas: Mudanca[] = []
   const listas = { plano: e.plano, meus: e.meus }
-  if (a.tipo !== 'mobilidade' && e.perfil) {
+  if (a.tipo !== 'mobilidade' && !a.leve && e.perfil) {
     a.dia.itens.forEach((i, k) => {
       if (!a.feitas[k].length) return
       // O treino rápido tem menos séries que o plano; a progressão usa sempre a meta do plano.
@@ -187,6 +206,31 @@ export function concluir(): Fim | null {
   return { sessao, premio, mudancas, novas: EMBLEMAS.filter((c) => c.dias > e.recorde && c.dias <= atual.recorde).map((c) => c.nome) }
 }
 
+const ultimas = (log: Sessao[], id: string) => log.filter((s) => s.tipo !== 'mobilidade' && !s.leve).flatMap((s) => s.ex).filter((x) => x.id === id && x.s.length).at(-1)?.s
+/** Troca o histórico e refaz o que depende dele: a próxima carga do que mudou por último e o recorde de dias. */
+function trocarLog(e: Estado, log: Sessao[], ids: string[]): Partial<Estado> {
+  const cargas = { ...e.cargas }
+  for (const id of new Set(ids)) {
+    const s = ultimas(log, id)
+    if (JSON.stringify(s) === JSON.stringify(ultimas(e.log, id))) continue
+    if (!s) { delete cargas[id]; continue }
+    const item = [...e.plano, ...e.meus].flatMap((d) => d.itens).find((i) => i.ex === id)
+    cargas[id] = item && !item.esc && e.perfil ? avaliar(item, s, undefined, e.perfil).carga : { kg: s[s.length - 1][1], falhas: 0 }
+  }
+  return { log, cargas, recorde: Math.max(e.recorde, maiorCorrida(log.map((s) => s.d), e.seguros)) }
+}
+const porData = (l: Sessao[]) => l.sort((a, b) => a.d.localeCompare(b.d))
+/** Corrige (`i` do histórico), cria (`i` nulo) ou apaga (`nova` nula) um treino. Treino anotado depois não dá presilha. */
+export function guardarSessao(i: number | null, nova: Sessao | null) {
+  mudar((e) => {
+    const log = i === null ? [...e.log, nova!] : e.log.flatMap((s, k) => (k !== i ? [s] : nova ? [nova] : []))
+    return trocarLog(e, porData(log), [...(i === null ? [] : e.log[i].ex), ...(nova?.ex ?? [])].map((x) => x.id))
+  })
+}
+/** Junta treinos de outro app, sem repetir os que já estão aqui. Devolve quantos entraram. */
+export const ineditos = (e: Estado, l: Sessao[]) => { const tem = new Set(e.log.map((s) => `${s.d}|${s.nome}`)); return l.filter((s) => !tem.has(`${s.d}|${s.nome}`)) }
+export const importar = (l: Sessao[]) => mudar((e) => trocarLog(e, porData([...e.log, ...l]), l.flatMap((s) => s.ex.map((x) => x.id))))
+
 /** Tira do plano o que incomoda a região e põe algo que não incomoda. */
 export function registrarDor(dor: Dor) {
   mudar((e) => {
@@ -203,3 +247,9 @@ export const EMBLEMAS = [
   { dias: 100, nome: 'Aço Temperado', desc: 'Já não quebra fácil' },
   { dias: 365, nome: 'Lenda da Forja', desc: 'Um ano sem deixar apagar' },
 ]
+
+/** Tira um exercício próprio das listas e dos treinos. O histórico continua sabendo o nome dele. */
+export function tirarMeu(id: string) {
+  const sem = (d: Dia) => (d.itens.some((i) => i.ex === id) ? { ...d, itens: d.itens.filter((i) => i.ex !== id) } : d)
+  mudar((e) => ({ proprios: e.proprios.map((p) => (p.id === id ? { ...p, oculto: true } : p)), plano: e.plano.map(sem), meus: e.meus.map(sem), agenda: Object.fromEntries(Object.entries(e.agenda).map(([d, x]) => [d, sem(x)] as const).filter(([, x]) => x.itens.length)) }))
+}

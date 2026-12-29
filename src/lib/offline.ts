@@ -14,6 +14,7 @@ export async function guardarOffline(ids: string[], sexo: Sexo) {
     await fetch(lib.skin(sexo))
     await fetch(`${RAIZ}data/musculos/${sexo}.bin`)
     for (const id of new Set(ids)) {
+      if (ex(id).meu) continue
       if (ex(id).gif) { await fetch(`${RAIZ}gifs/${id}.gif`); continue }
       const h = (await lib.clip(id, sexo)).header
       await lib.rig(h.rig)
