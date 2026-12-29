@@ -61,3 +61,21 @@ export function useUrl(m: Midia | undefined | null): string {
   }, [m])
   return url
 }
+
+/** Foto de perfil: quadrada, 160 px e leve, para caber no próprio perfil. Redesenhar tira o local onde ela foi feita. */
+export async function fotoDePerfil(f: File): Promise<string> {
+  try {
+    const img = await createImageBitmap(f)
+    const lado = Math.min(img.width, img.height)
+    const c = document.createElement('canvas')
+    c.width = c.height = 160
+    const g = c.getContext('2d')!
+    g.fillStyle = '#fff'
+    g.fillRect(0, 0, 160, 160)
+    // Em foto de pé, o rosto costuma estar acima do meio.
+    g.drawImage(img, (img.width - lado) / 2, (img.height - lado) * 0.35, lado, lado, 0, 0, 160, 160)
+    img.close()
+    for (const q of [0.86, 0.7, 0.5]) { const u = c.toDataURL('image/jpeg', q); if (u.length <= 24000) return u }
+  } catch { /* cai no aviso abaixo */ }
+  throw new Error('Não consegui abrir esta imagem. Tente uma foto JPEG ou PNG.')
+}

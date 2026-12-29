@@ -48,13 +48,17 @@ export interface Estado {
   guardados: Partial<Record<Modo, Guardado>>
   /** Segunda-feira da semana 1, para plano com calendário. */
   inicio: string
+  eu: Eu
 }
+/** Nome e aparência da pessoa. `visual` nulo segue o corpo escolhido; `foto` vale mais que ele. */
+export interface Eu { nome: string; visual: number | null; foto: string }
 export interface Guardado { plano: Dia[]; prox: number; equip: string[]; trazido: boolean; dias: number[]; inicio: string }
 export type Tema = 'auto' | 'claro' | 'escuro'
 export const QUADROS = ['fogo', 'emblemas', 'desafios', 'atividade', 'musculos', 'tempo']
-const VAZIO: Estado = { v: 1, perfil: null, plano: [], prox: 0, meus: [], cargas: {}, log: [], seguros: [], presilhas: 0, recorde: 0, voltas: 0, aulas: [], ativa: null, agenda: {}, pesos: [], meta: null, desafios: null, quadros: QUADROS, tema: 'auto', ferro: FERRO, esforco: false, leve: null, proprios: [], comparar: false, trazido: false, guardados: {}, inicio: '' }
+const VAZIO: Estado = { v: 1, perfil: null, plano: [], prox: 0, meus: [], cargas: {}, log: [], seguros: [], presilhas: 0, recorde: 0, voltas: 0, aulas: [], ativa: null, agenda: {}, pesos: [], meta: null, desafios: null, quadros: QUADROS, tema: 'auto', ferro: FERRO, esforco: false, leve: null, proprios: [], comparar: false, trazido: false, guardados: {}, inicio: '', eu: { nome: '', visual: null, foto: '' } }
 const CHAVE = 'awesome-shape'
 
+export const FOTO = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/
 const DATA = /^\d{4}-\d\d-\d\d$/
 /** Aceita só um backup com a forma certa. Devolve nulo quando algo não confere. */
 export function validar(x: unknown): Estado | null {
@@ -75,6 +79,7 @@ export function validar(x: unknown): Estado | null {
   const guardados = Object.values(o.guardados ?? {})
   if (!guardados.every((g) => Array.isArray(g?.plano) && Array.isArray(g.equip) && Array.isArray(g.dias) && Number.isInteger(g.prox) && g.prox >= 0)) return null
   if (o.inicio && !DATA.test(o.inicio)) return null
+  if (o.eu && !(typeof o.eu.nome === 'string' && (o.eu.visual === null || (Number.isInteger(o.eu.visual) && o.eu.visual >= 0 && o.eu.visual < 12)) && (o.eu.foto === '' || FOTO.test(o.eu.foto)))) return null
   const seus = new Set((o.proprios ?? []).map((p) => p.id))
   const tem = (id: string) => (/^meu-/.test(id) ? seus.has(id) : existe(id))
   const dias = [...o.plano, ...o.meus, ...Object.values(o.agenda ?? {}), ...guardados.flatMap((g) => g.plano), ...(o.ativa ? [o.ativa.dia] : [])]

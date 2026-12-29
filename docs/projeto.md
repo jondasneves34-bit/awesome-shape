@@ -102,10 +102,13 @@ Vite, TypeScript, Preact, three (player do TalkToFit), GSAP. Dados em armazename
 
 ## Amigos (Supabase)
 
-- Opcional. A conta é anônima (sem e-mail nem senha) e vive no navegador: quem limpa os dados ou troca de celular cria outra.
-- Vão ao servidor: apelido, sequência, recorde, até quando a sequência vale, dia do último treino e os treinos enviados. Peso do corpo, dores e saúde nunca vão.
+- Opcional. A conta tem usuário único e senha, sem e-mail, e abre em qualquer aparelho. Sem e-mail não há como recuperar senha esquecida; dá para trocá-la onde a pessoa estiver conectada. Só a conta vai para outro aparelho: o histórico de treinos continua local e se leva por backup.
+- **Função `conta`** (`supabase/functions`): o app abre uma sessão anônima e a função grava o usuário e cria o login, com um e-mail montado do usuário que não existe (`.invalid`). O app não tem permissão de gravar `perfis.usuario`, para usuário e login nunca se separarem. Conta antiga, anônima, escolhe usuário e mantém os amigos.
+- **Busca:** pelo começo do usuário ou do nome, para quem tem conta. Mostra só nome, usuário e visual; a foto, a sequência e o código não. Quem sai da busca continua achável pelo link.
+- **Convite:** `#/amigo/usuario`. Quem ainda não respondeu as perguntas ou não tem conta passa por isso antes, e o convite espera em `awesome-shape-convite`. No iPhone, o link abre no Safari, e não no app instalado. O código antigo (`#/amigos/CODIGO`) ainda vale.
+- Vão ao servidor: nome, usuário, foto ou visual, sequência, recorde, até quando a sequência vale, dia do último treino e os treinos enviados. Peso do corpo, dores e saúde nunca vão.
 - **Comparar números** começa desligado. Ligado, envia um resumo (`src/lib/placar.ts`): dias, carga, repetições, tempo e recordes da semana e do mês, melhor série de até 40 exercícios e o último treino. Só vê quem também mostra, e o banco garante isso. Desligar apaga do servidor.
-- **Placar em grupo:** de 3 a 20 pessoas. Só se convida amigo, e cada um aceita antes de aparecer. Não há dono: qualquer membro chama amigos, qualquer um sai, e o grupo some quando esvazia. A medida inicial é dias treinados, para o placar premiar constância antes de carga. Os números são declarados pelo app de cada um, sem prova.
+- **Placar em grupo:** de 3 a 20 pessoas. Só se convida amigo, e cada um aceita antes de aparecer. Não há dono: qualquer membro chama amigos, qualquer um sai, e o grupo some quando esvazia. A medida inicial são os pontos (`pontosDe`): 40 pela sequência (cheio em 30 dias), 40 pela intensidade (cada série contra a melhor da própria pessoa, para força não decidir) e 20 pelo tempo médio por exercício (cheio de 3 a 8 minutos, para ninguém ganhar cortando descanso). Os números são declarados pelo app de cada um, sem prova.
 - `testes/banco.test.ts` roda as migrações e as regras de acesso num Postgres local (PGlite), sem tocar no servidor. Migração nova entra lá sozinha.
 - As regras de acesso ficam no banco (`supabase/migrations`): só amigos aceitos se veem, e quem recebe um pedido vê quem pediu.
 - O app fala com o servidor por `src/lib/amigos.ts`. Sem `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` no build, a parte de amigos some e o resto segue igual.
@@ -136,3 +139,12 @@ Recursos inspirados no [openGym](https://github.com/DuarteSantos8/openGym). Ele 
 
 - **Troca de abas:** a tela nova entra do lado da aba tocada (`--lado`, em `main.tsx`), só com opacidade e posição. O corpo 3D espera a animação acabar (`aposTroca`): montado no meio dela, congelava a tela por até meio segundo num celular lento.
 - **Ícone de Exercícios:** homem ou mulher de Vitrúvio, conforme o corpo escolhido. `src/ui/silhueta.ts` sai da malha 3D, por `node scripts/vitruviano.mjs`.
+
+## Perfil e telas mais limpas (29/12/2026)
+
+- **Ícone de Exercícios:** só a figura, com um par de braços e um de pernas, sem círculo nem quadrado.
+- **Zoom no corpo 3D:** com zoom, um dedo também sobe e desce, até o limite do que o zoom escondeu. Sem zoom, o dedo na vertical rola a página. "Tirar zoom" volta ao normal.
+- **Exercícios:** um botão "Filtros" no lugar das fichas soltas. O que está em uso aparece abaixo da busca e sai com um toque.
+- **Perfil:** botão no alto das cinco abas, com um ponto quando há pedido, treino ou convite à espera. Três partes: Perfil, Amigos e Ajustes, este em grupos que abrem (`#/ajustes/dados` já abre o grupo).
+- **Visuais:** `public/perfis`, gerados dos personagens 3D por `node scripts/perfis.mjs`. A foto própria vira um JPEG de 160 px guardado no perfil.
+- Espaço, contraste e um só destaque por tela seguem as regras comuns dos guias em [awesome-design-md](https://github.com/VoltAgent/awesome-design-md).

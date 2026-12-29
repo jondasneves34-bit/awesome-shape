@@ -1,5 +1,5 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
-import type { Estado } from '../estado'
+import type { Estado, Eu } from '../estado'
 import { ex, existe } from './base'
 import { lerNumeros, numerosDe, type Numeros } from './placar'
 import type { Cor, Dia } from './plano'
@@ -17,16 +17,24 @@ const banco = () => (cliente ??= import('@supabase/supabase-js')
   .then(({ createClient }) => createClient(SERVIDOR, CHAVE, { auth: { storageKey: CONTA, detectSessionInUrl: false } }))
   .catch((e) => { cliente = null; throw e }))
 
-export interface Pessoa { id: string; apelido: string; codigo: string; sequencia: number; recorde: number; vale_ate: string | null; treinou_em: string | null }
+export interface Pessoa { id: string; apelido: string; codigo: string; /** Nulo em conta criada antes de existir usuário e senha. */ usuario?: string | null; visual?: number | null; foto?: string | null; na_busca?: boolean; sequencia: number; recorde: number; vale_ate: string | null; treinou_em: string | null }
+/** O que se vê de alguém antes da amizade. */
+export interface Cartao { id: string; apelido: string; usuario: string | null; visual: number | null; relacao: 'eu' | 'amigos' | 'enviado' | 'recebido' | null }
 export interface Recebido { id: string; de: string; dia: Dia | null }
 export interface Turma { eu: Pessoa; amigos: Pessoa[]; pedidos: Pessoa[]; enviados: { para: string; criada_em: string }[]; treinos: Recebido[]; /** Números de quem compara, por pessoa. */ numeros: Record<string, Numeros>; /** Nulo quando o servidor ainda não tem o placar. */ grupos: Grupo[] | null }
 export interface Membro extends Omit<Pessoa, 'codigo'> { numeros: Numeros | null }
 export interface Grupo { id: string; nome: string; aceito: boolean; convidado_por: string | null; total: number; pendentes: number; membros: Membro[] }
 
 const TEXTOS: Record<string, string> = {
-  sem_perfil: 'Crie seu perfil antes.',
-  codigo_errado: 'Nenhuma conta tem este código. Confira com a pessoa.',
-  codigo_proprio: 'Este é o seu código. Peça o da outra pessoa.',
+  sem_perfil: 'Crie sua conta antes.',
+  codigo_errado: 'Não encontrei esta pessoa. Ela pode ter mudado de usuário.',
+  codigo_proprio: 'Este convite é seu. Mande para outra pessoa.',
+  usuario_em_uso: 'Este usuário já tem dono. Tente outro.',
+  usuario_invalido: 'Use de 3 a 20 letras sem acento, números, ponto ou sublinhado.',
+  senha_curta: 'A senha precisa ter pelo menos 8 caracteres.',
+  weak_password: 'A senha precisa ter pelo menos 8 caracteres.',
+  same_password: 'Esta já é a sua senha.',
+  invalid_credentials: 'Usuário ou senha não conferem.',
   pedidos_demais: 'Você tem 20 pedidos sem resposta. Cancele algum antes de enviar outro.',
   nao_e_amigo: 'Vocês não são mais amigos no app.',
   fora_do_grupo: 'Este grupo não existe mais ou você saiu dele.',
@@ -36,11 +44,14 @@ const TEXTOS: Record<string, string> = {
   treinos_demais: 'Esta pessoa ainda tem 10 treinos seus para abrir. Tente mais tarde.',
 }
 /** Lança um texto pronto para a tela. */
-function confere<T>({ data, error }: { data: T; error: { message: string; status?: number } | null }): T {
+function confere<T>({ data, error }: { data: T; error: { message: string; status?: number; code?: string } | null }): T {
   if (!error) return data
-  const sabido = Object.keys(TEXTOS).find((k) => error.message.includes(k))
+  const sabido = Object.keys(TEXTOS).find((k) => error.message.includes(k) || error.code === k)
   throw new Error(sabido ? TEXTOS[sabido] : error.status === 429 ? 'Muitas tentativas seguidas. Espere um pouco.' : 'Não consegui falar com o servidor. Confira a internet e tente de novo.')
 }
+
+/** Para respostas de login, em que só o erro interessa. */
+const certo = ({ error }: { error: { message: string; status?: number; code?: string } | null }) => { confere({ data: null, error }) }
 
 /** Falha ao renovar a sessão sem internet é erro, não falta de conta. */
 const sessao = async (b: SupabaseClient) => confere<{ session: Session | null }>(await b.auth.getSession()).session
@@ -70,7 +81,8 @@ let enviado = ''
 const pacote = (e: Estado) => JSON.stringify([resumo(e, dataDe()), e.comparar ? numerosDe(e, dataDe()) : null])
 /** Atualiza a sequência que os amigos veem. Sem internet, fica para a próxima vez que o app abrir. */
 export async function publicar(e: Estado) {
-  if (!temConta()) return
+  // Aparelho novo, ainda sem treinos: não pode zerar a sequência que o outro já publicou.
+  if (!temConta() || !e.log.length) return
   const novo = pacote(e)
   if (enviado === novo) return
   const [r, dados] = JSON.parse(novo)
@@ -87,14 +99,68 @@ export async function mostrarNumeros(eu: string, e: Estado, sim: boolean) {
   confere(await (sim ? t.upsert({ id: eu, dados: numerosDe(e, dataDe()) }) : t.delete().eq('id', eu)))
 }
 
-export async function criarConta(apelido: string, e: Estado) {
+/** O login do Supabase pede um e-mail. Este é montado do usuário, não existe e nunca recebe nada. Igual ao da função `conta`. */
+const emailDe = (usuario: string) => `${usuario}@usuario.awesome-shape.invalid`
+/** Tira o @, os espaços e as maiúsculas que o teclado do celular põe sozinho. */
+export const limparUsuario = (t: string) => t.trim().replace(/^@/, '').toLowerCase()
+export const usuarioValido = (u: string) => u.length >= 3 && u.length <= 20 && /^[a-z0-9_]+(\.[a-z0-9_]+)*$/.test(u)
+
+/** Escolhe ou troca o usuário. Quem cria o login é o servidor. */
+async function conta(b: SupabaseClient, corpo: { usuario: string; senha?: string; apelido?: string }) {
+  const { error } = await b.functions.invoke('conta', { body: corpo })
+  if (!error) return
+  const r = error.context instanceof Response ? await error.context.json().catch(() => null) : null
+  confere({ data: null, error: { message: r?.erro ?? 'rede', status: error.context?.status } })
+}
+/** Cria a conta. Quem já tinha a antiga, sem senha, ganha usuário e continua com os mesmos amigos. */
+export async function criarConta({ apelido, usuario, senha }: { apelido: string; usuario: string; senha: string }, e: Estado, visual: number) {
   const b = await banco()
-  if (!(await sessao(b))) confere(await b.auth.signInAnonymously())
-  const r = await b.from('perfis').insert({ apelido })
-  // 23505: o perfil já tinha sido criado e a resposta se perdeu no caminho.
-  if (r.error?.code !== '23505') confere(r)
+  if (!(await sessao(b))) certo(await b.auth.signInAnonymously())
+  await conta(b, { apelido, usuario, senha })
+  // Senha nova derruba a sessão anterior.
+  certo(await b.auth.signInWithPassword({ email: emailDe(usuario), password: senha }))
   enviado = ''
+  // O rosto que a pessoa já tinha montado no aparelho vai junto.
+  const s = await sessao(b)
+  if (apelido && s) await mostrarPerfil(s.user.id, { ...e.eu, nome: apelido }, visual)
   await publicar(e)
+}
+export async function entrar(usuario: string, senha: string) {
+  certo(await (await banco()).auth.signInWithPassword({ email: emailDe(usuario), password: senha }))
+  enviado = ''
+}
+export async function sair() {
+  await (await banco()).auth.signOut({ scope: 'local' }).catch(() => {})
+  localStorage.removeItem(CONTA)
+  enviado = ''
+}
+export const trocarUsuario = async (usuario: string) => conta(await banco(), { usuario })
+export const trocarSenha = async (senha: string) => { certo(await (await banco()).auth.updateUser({ password: senha })) }
+/** Nome e aparência que os amigos veem. */
+export const mostrarPerfil = async (id: string, eu: Eu, visual: number) => { confere(await (await banco()).from('perfis').update({ apelido: eu.nome, visual, foto: eu.foto || null }).eq('id', id)) }
+export const aparecerNaBusca = async (id: string, na_busca: boolean) => { confere(await (await banco()).from('perfis').update({ na_busca }).eq('id', id)) }
+export const buscar = async (termo: string): Promise<Cartao[]> => confere(await (await banco()).rpc('buscar_pessoas', { termo })) ?? []
+/** `chave` é "@usuario" ou um código antigo. */
+export const verPessoa = async (chave: string): Promise<Cartao | null> => confere(await (await banco()).rpc('ver_pessoa', { chave }))
+/** Pedidos, treinos e convites à espera. Sem conta ou sem internet, zero. */
+export async function pendencias(): Promise<number> {
+  if (!temConta()) return 0
+  try { return Number((await (await banco()).rpc('pendencias')).data) || 0 } catch { return 0 }
+}
+export const linkDe = (usuario: string) => `${location.origin}${location.pathname}#/amigo/${usuario}`
+
+export interface Novidade { quem: Pessoa; d: string; texto: string }
+/** O que os amigos fizeram nos últimos 14 dias, do mais novo para o mais antigo. */
+export function atividade(t: Pick<Turma, 'amigos' | 'numeros'>, hoje: string): Novidade[] {
+  const desde = somar(hoje, -14)
+  return t.amigos.flatMap((quem): Novidade[] => {
+    const d = quem.treinou_em
+    if (!d || d < desde || d > hoje) return []
+    const u = t.numeros[quem.id]?.ultimo
+    const n = sequenciaDe(quem, hoje)
+    const feito = u?.d === d ? `${u.nome}, ${u.min} min` : 'Treinou'
+    return [{ quem, d, texto: n > 1 ? `${feito}. ${n} dias seguidos` : feito }]
+  }).sort((a, b) => b.d.localeCompare(a.d) || sequenciaDe(b.quem, hoje) - sequenciaDe(a.quem, hoje))
 }
 
 /** Nulo quando a conta ainda não tem perfil. */
@@ -139,11 +205,7 @@ export const convidarGrupo = async (grupo: string, amigo: string) => { confere(a
 /** Aceita o convite, ou recusa e sai. */
 export const responderGrupo = async (grupo: string, aceita: boolean) => { confere(await (await banco()).rpc('responder_grupo', { grupo, aceita })) }
 export const apagarTreino = async (id: string) => { confere(await (await banco()).from('treinos').delete().eq('id', id)) }
-export const mudarApelido = async (id: string, apelido: string) => { confere(await (await banco()).from('perfis').update({ apelido }).eq('id', id)) }
 export async function apagarConta() {
-  const b = await banco()
-  confere(await b.rpc('apagar_conta'))
-  await b.auth.signOut({ scope: 'local' })
-  localStorage.removeItem(CONTA)
-  enviado = ''
+  confere(await (await banco()).rpc('apagar_conta'))
+  await sair()
 }

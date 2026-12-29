@@ -15,11 +15,14 @@ const NIVEL = ['', 'Iniciante', 'Intermediário', 'Avançado']
 // O filtro sobrevive à ida e volta entre a lista e um exercício.
 let filtro = { q: '', tipo: '', musculo: '', meus: false }
 
+const TIPOS = [['', 'Todos'], ['musculacao', 'Musculação'], ['calistenia', 'Calistenia'], ['mobilidade', 'Mobilidade']] as const
+
 export function Busca({ escolher, corpo }: { escolher?: (e: Exercicio) => void; corpo?: boolean }) {
   const { perfil, proprios: criados } = useEstado()
   const [criando, cria] = useState(false)
   const [f, muda] = useState(filtro)
   const [ate, mais] = useState(40)
+  const [filtrando, filtra] = useState(false)
   const set = (x: Partial<typeof filtro>) => { filtro = { ...f, ...x }; muda(filtro); mais(40) }
   const lista = useMemo(() => {
     const termos = semAcento(f.q).split(/\s+/).filter(Boolean)
@@ -31,25 +34,37 @@ export function Busca({ escolher, corpo }: { escolher?: (e: Exercicio) => void; 
       // Com um músculo escolhido, quem o tem como alvo vem antes.
       .sort((a, b) => (f.musculo ? Number(b.m[0][0] === f.musculo) - Number(a.m[0][0] === f.musculo) : 0))
   }, [f, perfil, criados])
+  const ativos: [string, Partial<typeof filtro>][] = [
+    ...(f.tipo ? [[TIPOS.find(([v]) => v === f.tipo)![1], { tipo: '' }] as [string, Partial<typeof filtro>]] : []),
+    ...(f.musculo ? [[MUSCULOS[f.musculo], { musculo: '' }] as [string, Partial<typeof filtro>]] : []),
+    ...(f.meus ? [['Serve para mim', { meus: false }] as [string, Partial<typeof filtro>]] : []),
+  ]
   return (
     <div class="busca">
       {corpo && <>
-        <p>{f.musculo ? <>Mostrando <b>{MUSCULOS[f.musculo].toLowerCase()}</b>. <button class="link" onClick={() => set({ musculo: '' })}>Ver todos</button></> : 'Toque em um músculo do corpo para ver os exercícios dele. Arraste para os lados para girar.'}</p>
-        <Boneco sexo={perfil!.sexo} forca={f.musculo ? { [f.musculo]: 1 } : {}} toca={(m) => set({ musculo: filtro.musculo === m ? '' : m })} rotulo={`Corpo em 3D para escolher o músculo. ${f.musculo ? `Escolhido: ${MUSCULOS[f.musculo]}` : 'Nenhum escolhido'}. A lista Músculo, abaixo, faz o mesmo.`} />
+        <p class="miudo">Toque em um músculo para ver os exercícios dele.</p>
+        <Boneco sexo={perfil!.sexo} forca={f.musculo ? { [f.musculo]: 1 } : {}} toca={(m) => set({ musculo: filtro.musculo === m ? '' : m })} rotulo={`Corpo em 3D para escolher o músculo. ${f.musculo ? `Escolhido: ${MUSCULOS[f.musculo]}` : 'Nenhum escolhido'}. Em Filtros, a lista Músculo faz o mesmo.`} />
       </>}
-      <input type="search" placeholder="Agachamento, costas, barra" aria-label="Buscar exercício" value={f.q} onInput={(x) => set({ q: x.currentTarget.value })} />
-      <div class="fichas">
-        {[['musculacao', 'Musculação'], ['calistenia', 'Calistenia'], ['mobilidade', 'Mobilidade']].map(([v, n]) => <button key={v} aria-pressed={f.tipo === v} onClick={() => set({ tipo: f.tipo === v ? '' : v })}>{n}</button>)}
-        <button aria-pressed={f.meus} onClick={() => set({ meus: !f.meus })}>Serve para mim</button>
-        <select aria-label="Músculo" value={f.musculo} onChange={(x) => set({ musculo: x.currentTarget.value })}><option value="">Todo músculo</option>{Object.entries(MUSCULOS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
+      <div class="procura">
+        <input type="search" placeholder="Buscar" aria-label="Buscar exercício" value={f.q} onInput={(x) => set({ q: x.currentTarget.value })} />
+        <button class="filtros" aria-label={ativos.length ? `Filtros, ${ativos.length} em uso` : 'Filtros'} aria-haspopup="dialog" onClick={() => filtra(true)}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" /></svg>Filtros{ativos.length > 0 && <b>{ativos.length}</b>}</button>
       </div>
+      {ativos.length > 0 && <div class="fichas usados">{ativos.map(([nome, x]) => <button key={nome} aria-label={`Tirar filtro ${nome}`} onClick={() => set(x)}>{nome}<span aria-hidden="true">✕</span></button>)}</div>}
       <p class="miudo" aria-live="polite">{lista.length} {lista.length === 1 ? 'exercício' : 'exercícios'}</p>
       <ul class="linhas">{lista.slice(0, ate).map((e) => <li key={e.id}>{escolher
         ? <button class="linha" onClick={() => escolher(e)}><span>{e.n}</span><em>{MUSCULOS[e.m[0][0]]}</em></button>
         : <a class="linha" href={`#/ex/${e.id}`}><span>{e.n}</span><em>{MUSCULOS[e.m[0][0]]}</em></a>}</li>)}</ul>
-      {!lista.length && <p>Nada com esse filtro. Tente um nome mais curto ou desligue "Serve para mim".</p>}
+      {!lista.length && <p>Nada com esse filtro. Tente um nome mais curto ou tire um filtro.</p>}
       {lista.length > ate && <Botao leve onClick={() => mais(ate + 60)}>Mostrar mais</Botao>}
       <button class="link" onClick={() => cria(true)}>Criar um exercício seu</button>
+      <Folha aberta={filtrando} fechar={() => filtra(false)} titulo="Filtros">
+        <h3>Tipo</h3>
+        <div class="fichas">{TIPOS.map(([v, n]) => <button key={v} aria-pressed={f.tipo === v} onClick={() => set({ tipo: v })}>{n}</button>)}</div>
+        <label class="campo"><span>Músculo</span><select aria-label="Músculo" value={f.musculo} onChange={(x) => set({ musculo: x.currentTarget.value })}><option value="">Todo músculo</option>{Object.entries(MUSCULOS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+        <label class="marca"><input type="checkbox" checked={f.meus} onChange={() => set({ meus: !f.meus })} /><span>Só o que serve para mim, com meu equipamento e sem o que dói</span></label>
+        <Botao onClick={() => filtra(false)}>{lista.length === 1 ? 'Ver 1 exercício' : `Ver ${lista.length} exercícios`}</Botao>
+        {ativos.length > 0 && <button class="link largo" onClick={() => set({ tipo: '', musculo: '', meus: false })}>Limpar filtros</button>}
+      </Folha>
       <Folha aberta={criando} fechar={() => cria(false)} titulo="Seu exercício"><FormularioMeu pronto={(id) => { cria(false); if (escolher) escolher(ex(id)); else ir(`/ex/${id}`) }} /></Folha>
     </div>
   )

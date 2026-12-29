@@ -26,6 +26,8 @@ export interface PlayerOptions {
   onFrame?: (frame: number) => void
   /** A click on the body: 1 is the first muscle, 0 is none. */
   onMuscle?: (muscle: number) => void
+  /** Aproximou ou voltou ao tamanho normal. */
+  onZoom?: (perto: boolean) => void
   /** Corpo parado com todos os músculos, em vez dos músculos do exercício. */
   mapa?: boolean
 }
@@ -87,6 +89,9 @@ export class ExercisePlayer {
   private change: { from: Weights; to: string; time: number } | null = null
   private move: { from: View; to: View; time: number } | null = null
   private home: View | null = null
+  /** Vista sem o zoom da pessoa: a de sempre ou a de um erro. */
+  private base: View | null = null
+  private perto = false
   private opacity: number[] = []
   private muscle = 0
   private mistake: Mistake | null = null
@@ -116,7 +121,17 @@ export class ExercisePlayer {
       this.move = null
       this.controls.autoRotate = false
     })
-    this.controls.addEventListener('change', () => this.wake())
+    this.controls.addEventListener('change', () => { this.cercar(); this.wake() })
+    // Com zoom, um dedo também sobe e desce pelo corpo. Dois dedos continuam só aproximando.
+    const dedos = new Map<number, number>()
+    canvas.addEventListener('pointerdown', (e) => dedos.set(e.pointerId, e.clientY))
+    canvas.addEventListener('pointermove', (e) => {
+      const antes = dedos.get(e.pointerId)
+      if (antes === undefined) return
+      dedos.set(e.pointerId, e.clientY)
+      if (dedos.size === 1 && this.perto && !this.move) this.subir(((e.clientY - antes) * this.cabe()) / canvas.clientHeight)
+    })
+    for (const fim of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(fim, (e) => dedos.delete(e.pointerId))
     this.size = new ResizeObserver(() => this.resize())
     this.size.observe(canvas)
     let down = [0, 0]
@@ -213,7 +228,9 @@ export class ExercisePlayer {
     this.opacity = opacity.map((o) => 0.8 * o)
     this.home = this.view(clip.header.camera)
     this.controls.autoRotate = !still() && !this.options.mapa
+    this.base = this.home
     this.look(this.home)
+    this.cercar()
     this.draw()
     this.repaint()
     this.wake()
@@ -273,6 +290,42 @@ export class ExercisePlayer {
     this.accent.set(accent)
     this.scene.background = background === null ? null : new THREE.Color(background)
     this.repaint()
+    this.wake()
+  }
+
+  /** Quanto da altura cabe na tela, em metros. */
+  private cabe(v?: View) {
+    return 2 * (v?.distance ?? this.camera.position.distanceTo(this.controls.target)) * Math.tan(THREE.MathUtils.degToRad(FOV / 2))
+  }
+
+  private subir(dy: number) {
+    if (!this.base) return
+    // Quanto mais perto, mais dá para andar. Sem zoom, o corpo volta ao centro.
+    const folga = Math.max(0, (this.cabe(this.base) - this.cabe()) / 2)
+    const meio = this.base.target.y
+    const y = THREE.MathUtils.clamp(this.controls.target.y + dy, meio - folga, meio + folga)
+    this.camera.position.y += y - this.controls.target.y
+    this.controls.target.y = y
+    this.wake()
+  }
+
+  /** Depois de cada movimento: segura o corpo na tela e diz ao navegador de quem é o dedo na vertical. */
+  private cercar() {
+    if (!this.base || this.move) return
+    this.subir(0)
+    const perto = this.camera.position.distanceTo(this.controls.target) < this.base.distance * 0.96
+    if (perto === this.perto) return
+    this.perto = perto
+    // Sem zoom, o dedo na vertical rola a página.
+    this.canvas.style.touchAction = perto ? 'none' : 'pan-y'
+    this.options.onZoom?.(perto)
+  }
+
+  /** Desfaz o zoom. */
+  afastar() {
+    if (!this.base) return
+    const de = this.camera.position.clone().sub(this.controls.target).normalize()
+    this.go({ ...this.base, from: de })
     this.wake()
   }
 
@@ -432,7 +485,7 @@ export class ExercisePlayer {
           from: volta(move.from.from, move.to.from, t),
           distance: move.from.distance + (move.to.distance - move.from.distance) * t,
         })
-        if (t === 1) this.move = null
+        if (t === 1) { this.move = null; this.cercar() }
       }
       if (this.running) {
         const before = this.frame
@@ -459,6 +512,7 @@ export class ExercisePlayer {
   }
 
   private look({ target, from, distance }: View) {
+    if (this.base) this.controls.maxDistance = Math.max(this.base.distance, distance)
     this.controls.target.copy(target)
     this.camera.position.copy(target).addScaledVector(from, distance)
     this.camera.lookAt(target)
@@ -467,7 +521,8 @@ export class ExercisePlayer {
   }
 
   private go(to: View) {
-    if (still()) return this.look(to)
+    this.base = to
+    if (still()) { this.look(to); return this.cercar() }
     const from = this.camera.position.clone().sub(this.controls.target)
     const distance = from.length()
     this.move = { from: { target: this.controls.target.clone(), from: from.normalize(), distance }, to, time: 0 }
@@ -484,7 +539,9 @@ export class ExercisePlayer {
       this.home = this.view(header.camera)
       const guide = this.mistake && header.guides?.[this.mistake.id]
       this.move = null
-      this.look(guide ? this.view(guide) : this.home)
+      this.base = guide ? this.view(guide) : this.home
+      this.look(this.base)
+      this.cercar()
     }
     this.wake()
   }

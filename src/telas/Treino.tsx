@@ -31,7 +31,7 @@ function Preparar({ id, alvo }: { id: string; alvo: number }) {
       <div class="lista-marca">{leves.map(([r, k], i) => <label key={i} class="marca"><input type="checkbox" checked={feito.includes(i)} onChange={() => marca(feito.includes(i) ? feito.filter((x) => x !== i) : [...feito, i])} />{r} × {kg(k)}{barra ? `, ${lado(k)}` : ''}</label>)}</div>
       <p class="miudo">Não contam como séries do treino.</p>
     </> : <p>Este peso é leve o bastante para começar direto.</p>}
-    {barra && <a class="link" href="#/ajustes">Mudar as anilhas que eu tenho</a>}
+    {barra && <a class="link" href="#/ajustes/treino">Mudar as anilhas que eu tenho</a>}
   </>)
 }
 

@@ -6,13 +6,14 @@ import type { Dia } from './plano'
 import type { Serie } from './progresso'
 import { recordesDe } from './treino'
 
-export interface Periodo { /** Segunda-feira da semana, ou o mês. */ de: string; dias: number; kg: number; reps: number; min: number; rec: number }
+export interface Periodo { /** Segunda-feira da semana, ou o mês. */ de: string; dias: number; kg: number; reps: number; min: number; rec: number; /** Quão perto do melhor da própria pessoa foram as séries, de 0 a 100. */ esf: number; /** Segundos por exercício, em média. */ tex: number }
 /** Melhor série de um exercício. */
 export type Melhor = [id: string, reps: number, kg: number]
 export interface Ultimo { d: string; nome: string; min: number; kg: number; ex: Melhor[] }
 /** Tudo o que os amigos podem comparar. Peso do corpo não entra. */
 export interface Numeros { semana: Periodo; mes: Periodo; marcas: Melhor[]; ultimo: Ultimo | null }
 
+const media = (l: number[]) => (l.length ? Math.round(l.reduce((t, n) => t + n, 0) / l.length) : 0)
 const deForca = (s: Sessao) => s.tipo !== 'mobilidade'
 const maior = (a: Serie, b: Serie) => (umaRep(b[0], b[1]) || b[1]) - (umaRep(a[0], a[1]) || a[1]) || b[0] - a[0]
 export const melhorSerie = (l: Serie[]) => [...l].sort(maior)[0]
@@ -23,12 +24,24 @@ const melhores = (l: Sessao[]): Melhor[] => {
   return [...m].map(([id, s]) => { const [r, k] = melhorSerie(s); return [id, r, k] })
 }
 
+/** Força de uma série: a carga corrigida pelas repetições ou, sem carga, as repetições ou os segundos. */
+const valor = ([r, k]: Serie) => (k > 0 ? k * (1 + Math.min(r, 30) / 30) : r)
+/** Compara cada série com a melhor da própria pessoa naquele exercício. Assim, quem levanta menos disputa de igual para igual. */
+function intensidade(tudo: Sessao[], l: Sessao[]): number {
+  const melhor = new Map<string, number>()
+  const chave = (id: string, s: Serie) => `${id}|${s[1] > 0}`
+  for (const x of tudo.flatMap((s) => s.ex)) for (const s of x.s) melhor.set(chave(x.id, s), Math.max(melhor.get(chave(x.id, s)) ?? 0, valor(s)))
+  const partes = l.flatMap((s) => s.ex).flatMap((x) => x.s.map((s) => valor(s) / (melhor.get(chave(x.id, s)) || 1)))
+  return partes.length ? Math.round((partes.reduce((t, n) => t + n, 0) / partes.length) * 100) : 0
+}
+
 export function periodo(e: Pick<Estado, 'log'>, de: string, dentro: (d: string) => boolean): Periodo {
   const l = e.log.map((s, i) => [s, i] as const).filter(([s]) => deForca(s) && dentro(s.d))
   return {
     de, dias: new Set(l.map(([s]) => s.d)).size, kg: Math.round(l.reduce((t, [s]) => t + kgDe(s), 0)), min: l.reduce((t, [s]) => t + s.min, 0),
     reps: l.reduce((t, [s]) => t + s.ex.reduce((u, x) => u + (porTempo(ex(x.id)) ? 0 : x.s.reduce((v, [r]) => v + r, 0)), 0), 0),
     rec: l.reduce((t, [s, i]) => t + recordesDe(e.log.slice(0, i), s).length, 0),
+    esf: intensidade(e.log.filter(deForca), l.map(([s]) => s)), tex: media(l.flatMap(([s]) => s.ex.flatMap((x) => (x.t ? [x.t] : [])))),
   }
 }
 export function numerosDe(e: Pick<Estado, 'log'>, hoje: string): Numeros {
@@ -51,18 +64,33 @@ export function lerNumeros(x: unknown): Numeros | null {
   const o = x as Numeros
   if (!o || typeof o !== 'object') return null
   const n = (v: unknown, max: number) => Math.min(max, Math.max(0, Number(v) || 0))
-  const per = (p: Periodo | undefined): Periodo => ({ de: String(p?.de ?? ''), dias: n(p?.dias, 31), kg: n(p?.kg, 1e7), reps: n(p?.reps, 1e6), min: n(p?.min, 45000), rec: n(p?.rec, 1000) })
+  const per = (p: Periodo | undefined): Periodo => ({ de: String(p?.de ?? ''), dias: n(p?.dias, 31), kg: n(p?.kg, 1e7), reps: n(p?.reps, 1e6), min: n(p?.min, 45000), rec: n(p?.rec, 1000), esf: n(p?.esf, 100), tex: n(p?.tex, 7200) })
   const lista = (l: unknown): Melhor[] => (Array.isArray(l) ? l : []).filter((m) => Array.isArray(m) && typeof m[0] === 'string' && existe(m[0]) && !ex(m[0]).meu).slice(0, 40).map((m) => [m[0], n(m[1], 7200), n(m[2], 1000)])
   const u = o.ultimo
   return { semana: per(o.semana), mes: per(o.mes), marcas: lista(o.marcas), ultimo: u && /^\d{4}-\d\d-\d\d$/.test(u.d) ? { d: u.d, nome: String(u.nome).slice(0, 40), min: n(u.min, 1440), kg: n(u.kg, 1e6), ex: lista(u.ex) } : null }
 }
 
-export type Medida = 'seguidos' | 'dias' | 'kg' | 'reps' | 'min' | 'rec'
-export const MEDIDAS: Record<Medida, string> = { dias: 'Dias treinados', seguidos: 'Dias seguidos', kg: 'Carga total', reps: 'Repetições', min: 'Tempo de treino', rec: 'Recordes pessoais' }
+/** Pontos do grupo, de 0 a 100: 40 pela sequência, 40 pela intensidade e 20 pelo tempo por exercício. */
+export interface Pontos { total: number; sequencia: number; intensidade: number; tempo: number }
+export const REGRAS = { sequencia: 40, intensidade: 40, tempo: 20, /** Dias seguidos para a nota cheia. */ dias: 30 }
+/** De 3 a 8 minutos por exercício vale a nota cheia: correr corta o descanso, e demorar demais esfria. */
+const ritmo = (seg: number) => { const m = seg / 60; return m <= 1 || m >= 15 ? 0 : m < 3 ? (m - 1) / 2 : m <= 8 ? 1 : (15 - m) / 7 }
+export function pontosDe(n: Numeros, seguidos: number, qual: 'semana' | 'mes', hoje: string): Pontos {
+  const [esf, tex] = [valorDe(n, seguidos, 'esf', qual, hoje)!, valorDe(n, seguidos, 'tex', qual, hoje)!]
+  const sequencia = Math.round((REGRAS.sequencia * Math.min(seguidos, REGRAS.dias)) / REGRAS.dias)
+  // Metade do seu melhor vale zero, e o seu melhor vale tudo.
+  const intensidade = Math.round(REGRAS.intensidade * Math.max(0, (esf - 50) / 50))
+  const tempo = Math.round(REGRAS.tempo * ritmo(tex))
+  return { sequencia, intensidade, tempo, total: sequencia + intensidade + tempo }
+}
+
+export type Medida = 'pontos' | 'seguidos' | 'dias' | 'kg' | 'reps' | 'min' | 'rec' | 'esf' | 'tex'
+export const MEDIDAS: Record<Medida, string> = { pontos: 'Pontos', dias: 'Dias treinados', seguidos: 'Dias seguidos', esf: 'Intensidade', tex: 'Tempo por exercício', kg: 'Carga total', reps: 'Repetições', min: 'Tempo de treino', rec: 'Recordes pessoais' }
 /** Número de uma semana ou mês que já passou vale zero: a pessoa ainda não treinou neste. */
 export function valorDe(n: Numeros | null, seguidos: number, m: Medida, qual: 'semana' | 'mes', hoje: string): number | null {
   if (m === 'seguidos') return seguidos
   if (!n) return null
+  if (m === 'pontos') return pontosDe(n, seguidos, qual, hoje).total
   const p = n[qual]
   return p.de === (qual === 'semana' ? semana(hoje)[0] : hoje.slice(0, 7)) ? p[m] : 0
 }

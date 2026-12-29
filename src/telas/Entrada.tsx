@@ -56,7 +56,7 @@ export function Entrada() {
     <main class="entrada">
       {n > 0 && (
         <div class="trilho">
-          <button class="voltar" onClick={() => (n === 1 && anterior ? ir('/ajustes') : mudaN(n - 1))} aria-label="Voltar">←</button>
+          <button class="voltar" onClick={() => (n === 1 && anterior ? ir('/ajustes/treino') : mudaN(n - 1))} aria-label="Voltar">←</button>
           <div role="progressbar" aria-label="Perguntas" aria-valuemin={0} aria-valuemax={passos.length - 1} aria-valuenow={n}>{passos.slice(1).map((x, i) => <i key={x} class={i < n ? `feito c${i % 4}` : ''} />)}</div>
         </div>
       )}
@@ -65,6 +65,7 @@ export function Entrada() {
           <div class="capa" aria-hidden="true">{['vermelha', 'azul', 'amarela', 'verde', 'branca'].map((c, i) => <div key={c} class={`anilha ${c} feita`} style={{ height: `${100 - i * 13}%` }} />)}</div>
           <h1 ref={topo} tabIndex={-1}><Logo grande /></h1>
           <p class="grande">Cada dia que você cumpre encaixa uma anilha na barra. Responda algumas perguntas e receba um treino feito para a sua rotina.</p>
+          {localStorage.getItem('awesome-shape-convite') && <p class="faixa-aviso">O convite do seu amigo está guardado. Ele abre assim que você terminar.</p>}
           <label class="marca"><input type="checkbox" checked={adulto} onChange={(e) => mudaAdulto(e.currentTarget.checked)} /><span>Tenho 18 anos ou mais</span></label>
           <p class="miudo">Suas respostas ficam só neste aparelho. O app orienta, mas não substitui um profissional de educação física ou de saúde.</p>
         </>)}

@@ -24,6 +24,7 @@ export function Corpo({ e, sexo, destaque = '#d3281f', erro = null, certo = fals
   const player = useRef<ExercisePlayer | null>(null)
   const [fase, muda] = useState<'carregando' | 'pronto' | 'falhou'>('carregando')
   const [vez, tenta] = useState(0)
+  const [perto, aproxima] = useState(false)
 
   useEffect(() => () => { player.current?.dispose(); player.current = null }, [])
   useEffect(() => {
@@ -34,7 +35,7 @@ export function Corpo({ e, sexo, destaque = '#d3281f', erro = null, certo = fals
       try {
         const { ExercisePlayer } = await import('../player')
         if (!vivo || !tela.current) return
-        player.current ??= new ExercisePlayer(tela.current, { data: DADOS, accent: destaque, background: null })
+        player.current ??= new ExercisePlayer(tela.current, { data: DADOS, accent: destaque, background: null, onZoom: aproxima })
         const ok = await player.current.load(e.id, sexo, musculo === -1 ? e.m.map(() => 0) : e.m.map(([, v]) => v))
         if (vivo && ok) muda('pronto')
       } catch {
@@ -60,6 +61,7 @@ export function Corpo({ e, sexo, destaque = '#d3281f', erro = null, certo = fals
   return (
     <div class="corpo" data-fase={fase}>
       <canvas ref={tela} role="img" aria-label={`Demonstração em 3D: ${e.n}. Arraste para os lados para girar.`} />
+      {perto && <button class="girar afastar" onClick={() => player.current?.afastar()}>Tirar zoom</button>}
       {fase === 'carregando' && <p class="aviso3d" role="status">Carregando o movimento</p>}
       {fase === 'falhou' && <p class="aviso3d">O 3D não carregou. As instruções continuam valendo. <button class="link" onClick={() => tenta(vez + 1)}>Tentar de novo</button></p>}
     </div>

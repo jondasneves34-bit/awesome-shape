@@ -185,7 +185,7 @@ export function Estatistica() {
   const visiveis = TODOS.filter(([id]) => e.quadros.includes(id))
   return (
     <main class="estatistica">
-      <header class="cabeca"><h1>Estatística</h1><a href="#/ajustes">Ajustes</a></header>
+      <h1>Estatística</h1>
       {visiveis.map(([id, nome, Q]) => id === 'peso' ? <Peso key={id} /> : <section key={id} class="quadro"><h2>{nome}</h2><Q e={e} hoje={hoje} /></section>)}
       {!visiveis.length && <p>Você ocultou todos os quadros.</p>}
       <Botao leve onClick={() => abre(true)}>Personalizar quadros</Botao>

@@ -1,9 +1,9 @@
-// Gera src/ui/silhueta.ts: o ícone da aba Exercícios, com a silhueta dos personagens 3D na pose do homem vitruviano.
+// Gera src/ui/silhueta.ts: o ícone da aba Exercícios, com a silhueta dos personagens 3D de braços e pernas abertos, como o homem vitruviano.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'vite'
 
 const L = 1600, ESC = L / 32 // tela de rascunho; o ícone tem 32 de lado
-const CHAO = 30.9, RAIO = 14.9, ALTO = 24.6 // chão, círculo e altura do corpo no ícone
+const CHAO = 31, ALTO = 28.5 // chão e altura do corpo no ícone
 const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
 const { readClip, Library } = await vite.ssrLoadModule('/src/player/asset.ts')
 const { Skin } = await vite.ssrLoadModule('/src/player/skin.ts')
@@ -12,7 +12,7 @@ globalThis.fetch = async (u) => new Response(readFileSync(String(u)))
 const lib = new Library('public/data')
 
 /** Partes de cada pose, em fração do polichinelo: [quadro, o que aproveitar]. O corpo fica alinhado pelo quadril. */
-const POSES = [[0, 'pernas'], [0.24, 'cima'], [0.36, 'cima'], [0.46, 'pernas']]
+const POSES = [[0.32, 'cima'], [0.36, 'pernas']]
 
 function pinta(tela, a, b, c) {
   const [x0, x1] = [Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), Math.min(L - 1, Math.ceil(Math.max(a[0], b[0], c[0])))]
@@ -75,8 +75,8 @@ for (const sexo of ['male', 'female']) {
   const tela = new Uint8Array(L * L)
   for (const [q, parte] of POSES) {
     skin.pose(Math.round(q * (skin.frames - 1)))
-    const sobe = alto - topo(), P = skin.points, T = skin.triangles
-    const em = (i) => [L / 2 + P[3 * i] * k, CHAO * ESC - (P[3 * i + 1] + sobe) * k]
+    const sobe = alto - topo(), desce = 0.05, P = skin.points, T = skin.triangles
+    const em = (i) => [L / 2 + P[3 * i] * k, CHAO * ESC - (P[3 * i + 1] + sobe - desce) * k]
     const corte = CHAO * ESC - alto * 0.5 * k
     for (let i = 0; i < T.length; i += 3) {
       const tri = [em(T[i]), em(T[i + 1]), em(T[i + 2])]
@@ -87,5 +87,5 @@ for (const sexo of ['male', 'female']) {
   saida[sexo] = caminho(suaviza(tela, 5))
   console.log(sexo, saida[sexo].length, 'letras')
 }
-writeFileSync('src/ui/silhueta.ts', `// Gerado por scripts/vitruviano.mjs a partir dos personagens 3D. Não edite.\nimport type { Sexo } from '../lib/base'\n\n/** Silhueta no quadro de 32 por 32. O círculo e o quadrado ficam em ${'`'}Vitruviano.tsx${'`'}. */\nexport const SILHUETA: Record<Sexo, string> = {\n  male: '${saida.male}',\n  female: '${saida.female}',\n}\n`)
+writeFileSync('src/ui/silhueta.ts', `// Gerado por scripts/vitruviano.mjs a partir dos personagens 3D. Não edite.\nimport type { Sexo } from '../lib/base'\n\n/** Silhueta no quadro de 32 por 32. */\nexport const SILHUETA: Record<Sexo, string> = {\n  male: '${saida.male}',\n  female: '${saida.female}',\n}\n`)
 await vite.close()

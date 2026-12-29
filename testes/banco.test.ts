@@ -21,7 +21,7 @@ const visiveis = async (q: string) => (await como(q, 'select id from public.nume
 const grupos = async (q: string): Promise<any[]> => (await como(q, 'select public.meus_grupos() g'))[0].g as any[]
 
 beforeAll(async () => {
-  await db.exec(`create role anon; create role authenticated; create schema auth; create table auth.users (id uuid primary key);
+  await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('teste.uid', true), '')::uuid $$;
     grant usage on schema auth, public to anon, authenticated; grant execute on function auth.uid() to anon, authenticated;
     alter default privileges in schema public grant all on tables to anon, authenticated;`)
@@ -35,6 +35,45 @@ beforeAll(async () => {
   await amigos(CAIO, ANA)
   await db.query('insert into public.amizades (de, para) values ($1, $2)', [DUDA, ANA])
 }, 30000)
+
+test('conta: usuário único, busca, convite e o que cada um vê', async () => {
+  const usuario = (id: string, u: string) => db.query('update public.perfis set usuario = $2 where id = $1', [id, u])
+  await usuario(ANA, 'ana.forte'); await usuario(BIA, 'bia'); await usuario(CAIO, 'bianca_c')
+  await expect(usuario(DUDA, 'bia')).rejects.toThrow(/unique/)
+  for (const u of ['ab', 'Bia', 'a b', '.bia', 'bia..x', 'admin', 'x'.repeat(21)]) await expect(usuario(DUDA, u), u).rejects.toThrow(/check constraint/)
+  // O app não troca o usuário sozinho: só a função que cria o login.
+  await expect(como(DUDA, `update public.perfis set usuario = 'duda'`)).rejects.toThrow(/permission denied/)
+
+  const busca = async (q: string, t: string) => (await como(q, 'select public.buscar_pessoas($1) r', [t]))[0].r as Linha[]
+  expect((await busca(EVA, '@BIA')).map((x) => [x.usuario, x.relacao])).toEqual([['bia', null], ['bianca_c', null]])
+  expect(Object.keys((await busca(EVA, 'bia'))[0]).sort()).toEqual(['apelido', 'id', 'relacao', 'usuario', 'visual'])
+  expect((await busca(ANA, 'bia'))[0].relacao).toBe('amigos')
+  expect(await busca(EVA, 'b')).toEqual([])
+  expect(await busca(EVA, '%%')).toEqual([])
+  // Sem usuário, não aparece. Quem saiu da busca só é achado pelo link.
+  expect(await busca(EVA, 'duda')).toEqual([])
+  await como(BIA, 'update public.perfis set na_busca = false where id = $1', [BIA])
+  expect((await busca(EVA, 'bia')).map((x) => x.usuario)).toEqual(['bianca_c'])
+  const ve = async (q: string, c: string) => (await como(q, 'select public.ver_pessoa($1) r', [c]))[0].r as Linha | null
+  expect(await ve(EVA, '@Bia')).toMatchObject({ apelido: 'Bia', relacao: null })
+  expect(await ve(BIA, '@bia')).toMatchObject({ relacao: 'eu' })
+  expect(await ve(EVA, '@ninguem')).toBeNull()
+
+  const pede = (q: string, c: string) => como(q, 'select public.pedir_amizade($1) r', [c]).then((r) => r[0].r)
+  expect(await pede(EVA, '@bia')).toBe('pedido')
+  expect(await ve(EVA, '@bia')).toMatchObject({ relacao: 'enviado' })
+  expect(await ve(BIA, (await db.query<{ codigo: string }>('select codigo from public.perfis where id = $1', [EVA])).rows[0].codigo)).toMatchObject({ relacao: 'recebido' })
+  expect((await como(BIA, 'select public.pendencias() n'))[0].n).toBe(1)
+  await expect(pede(BIA, '@bia')).rejects.toThrow('codigo_proprio')
+  await expect(pede(BIA, '@ninguem')).rejects.toThrow('codigo_errado')
+  await db.query('delete from public.amizades where de = $1', [EVA])
+
+  const foto = (x: string) => como(ANA, 'update public.perfis set foto = $2 where id = $1', [ANA, x])
+  await foto('data:image/jpeg;base64,/9j/4AAQ==')
+  for (const x of ['https://x.com/a.jpg', 'data:image/svg+xml;base64,AAAA', `data:image/jpeg;base64,${'A'.repeat(24000)}`]) await expect(foto(x)).rejects.toThrow(/check constraint/)
+  for (const f of [`buscar_pessoas('bia')`, `ver_pessoa('@bia')`, 'pendencias()']) await expect(como(null, `select public.${f}`)).rejects.toThrow(/permission denied/)
+  for (const f of [`quem_e('@bia')`, 'cartao(p) from public.perfis p']) await expect(como(ANA, `select public.${f}`)).rejects.toThrow(/permission denied/)
+})
 
 test('números: só entre amigos aceitos, só para quem também mostra, e cada um mexe nos seus', async () => {
   await mostrar(BIA, 100)

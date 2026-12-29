@@ -283,11 +283,11 @@ test('montar um treino próprio com a busca', async ({ page }) => {
 test('backup vai e volta; arquivo estranho não muda nada', async ({ page }) => {
   await entrar(page)
   await com(page, { log: passado(3, 2, 1), recorde: 3 })
-  await page.goto('./#/ajustes')
+  await page.goto('./#/ajustes/dados')
   const [baixado] = await Promise.all([page.waitForEvent('download'), bt(page, 'Salvar cópia').click()])
   const copia = readFileSync((await baixado.path())!)
   await com(page, { log: [], recorde: 0 })
-  await page.goto('./#/ajustes')
+  await page.goto('./#/ajustes/dados')
   page.on('dialog', (d) => d.accept())
   const campo = page.getByLabel('Arquivo de backup')
   await campo.setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"v":1,"plano":[{"itens":[{"ex":"nada"}]}]}') })
@@ -310,7 +310,7 @@ test('todas as telas: sem corte lateral, toque de 44 px e acessíveis, no claro 
   test.setTimeout(180000)
   await entrar(page)
   await com(page, { log: passado(3, 2, 1), recorde: 30, quadros: ['fogo', 'emblemas', 'desafios', 'atividade', 'musculos', 'tempo', 'recordes', 'cargas', 'marcas', 'total', 'peso'], pesos: [{ d: dia(9), kg: 82 }, { d: dia(1), kg: 81 }], meta: { kg: 76, de: 82, d: dia(9) } })
-  const rotas = ['/', '/plano', '/plano/0', '/exercicios', '/ex/barbell-bench-press', '/ex/wall-push', '/ex/barbell-bench-press/entenda', '/comecar', '/estatistica', '/historico', '/historico/0', '/historico/novo', '/fotos', '/compartilhar/0', '/importar', '/ajustes', '/perguntas']
+  const rotas = ['/', '/plano', '/plano/0', '/exercicios', '/ex/barbell-bench-press', '/ex/wall-push', '/ex/barbell-bench-press/entenda', '/comecar', '/estatistica', '/historico', '/historico/0', '/historico/novo', '/fotos', '/compartilhar/0', '/importar', '/perfil', '/ajustes', '/ajustes/treino', '/ajustes/dados', '/ajustes/sobre', '/perguntas']
   for (const r of rotas) {
     await page.goto(`./#${r}`)
     await page.locator('main h1, main input').first().waitFor()
@@ -320,6 +320,9 @@ test('todas as telas: sem corte lateral, toque de 44 px e acessíveis, no claro 
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${r} em ${w}`).toBeLessThanOrEqual(0)
       expect(await page.locator('.seletor button').evaluateAll((l) => l.filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.textContent)), `opções em ${r}, ${w}`).toEqual([])
     }
+    // O botão Perfil não pode cobrir o título.
+    const cobre = await page.evaluate(() => { const b = document.querySelector('.botao-perfil'), h = document.querySelector('main h1'); if (!b || !h) return false; const f = document.createRange(); f.selectNodeContents(h); const [x, y] = [b.getBoundingClientRect(), f.getBoundingClientRect()]; const fim = Math.max(y.right, ...[...h.querySelectorAll('*')].map((e) => e.getBoundingClientRect().left + e.scrollWidth)); return y.top < x.bottom && fim > x.left && getComputedStyle(h).textAlign !== 'center' })
+    expect(cobre, `botão Perfil sobre o título em ${r}`).toBe(false)
     expect(await page.locator('.logo').evaluateAll((l) => l.filter((x) => x.scrollWidth > x.clientWidth).length), `logo em ${r}`).toBe(0)
     const pequenos = await page.locator('main button:visible, nav a:visible').evaluateAll((l) => l.filter((b) => b.getBoundingClientRect().height < 43.5).map((b) => b.textContent))
     expect(pequenos, r).toEqual([])
@@ -336,7 +339,7 @@ test('aparência: acompanha o celular e aceita escolha fixa', async ({ page }) =
   const barra = () => page.locator('meta[name=theme-color]').evaluateAll((l) => l.map((m) => (m as HTMLMetaElement).content))
   await page.emulateMedia({ colorScheme: 'light' })
   await entrar(page)
-  await page.goto('./#/ajustes')
+  await page.goto('./#/ajustes/aparencia')
   const clara = await cor()
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect.poll(cor).not.toBe(clara)
@@ -442,8 +445,67 @@ test('tocar no corpo 3D aparece filtrando a lista', async ({ page }) => {
   const c = page.locator('.boneco .corpo canvas')
   const { width, height } = (await c.boundingBox())!
   await c.click({ position: { x: width * 0.46, y: height * 0.27 } })
-  await expect(page.getByLabel('Músculo', { exact: true })).toHaveValue('Chest')
   await expect(page.locator('.busca .linha em').first()).toHaveText('Peito')
+  await bt(page, 'Tirar filtro Peito').click()
+  await expect(bt(page, 'Tirar filtro Peito')).toBeHidden()
+})
+
+test('corpo 3D: com zoom, o dedo também sobe e desce; sem zoom, só gira', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await entrar(page)
+  await page.getByRole('link', { name: 'Exercícios' }).click()
+  await expect(page.locator('.boneco .corpo[data-fase=pronto]')).toBeVisible({ timeout: 20000 })
+  const c = page.locator('.boneco .corpo canvas')
+  const { x, y, width, height } = (await c.boundingBox())!
+  // O desenho para quando nada muda: duas fotos iguais seguidas são a imagem final.
+  const foto = async () => { let a = ''; for (;;) { await page.waitForTimeout(250); const b = (await c.screenshot()).toString('base64'); if (a === b) return a; a = b } }
+  const arrasta = (dy: number) => c.evaluate((el, [px, py, d]) => {
+    const e = (t: string, cy: number) => el.dispatchEvent(new PointerEvent(t, { pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, button: t === 'pointermove' ? -1 : 0, buttons: t === 'pointerup' ? 0 : 1, clientX: px, clientY: cy, pageX: px, pageY: cy } as PointerEventInit))
+    el.setPointerCapture = () => {}
+    e('pointerdown', py)
+    for (let i = 1; i <= 8; i++) e('pointermove', py + (d * i) / 8)
+    e('pointerup', py + d)
+  }, [x + width * 0.9, y + height / 2, dy])
+  const gesto = () => c.evaluate((el) => (el as HTMLElement).style.touchAction)
+  const antes = await foto()
+  await arrasta(90)
+  expect(await foto()).toBe(antes)
+  expect(await gesto()).toBe('pan-y')
+  await c.evaluate((el, [px, py]) => { for (let i = 0; i < 12; i++) el.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, clientX: px, clientY: py, bubbles: true, cancelable: true })) }, [x + width / 2, y + height / 2])
+  await expect(bt(page, 'Tirar zoom')).toBeVisible()
+  expect(await gesto()).toBe('none')
+  const perto = await foto()
+  await arrasta(90)
+  const cima = await foto()
+  expect(cima).not.toBe(perto)
+  // Há um limite: insistir não tira o corpo da tela.
+  for (let i = 0; i < 12; i++) await arrasta(120)
+  const topo = await foto()
+  await arrasta(120)
+  expect(await foto()).toBe(topo)
+  await bt(page, 'Tirar zoom').click()
+  await expect(bt(page, 'Tirar zoom')).toBeHidden()
+  expect(await gesto()).toBe('pan-y')
+})
+
+test('exercícios: um botão guarda os filtros, com aviso do que está em uso', async ({ page }) => {
+  await entrar(page)
+  await page.getByRole('link', { name: 'Exercícios' }).click()
+  await bt(page, 'Filtros').click()
+  const f = page.getByRole('dialog')
+  await bt(page, 'Mobilidade').click()
+  await f.getByLabel('Músculo', { exact: true }).selectOption('Chest')
+  expect(await f.evaluate((d) => d.scrollWidth - d.clientWidth)).toBe(0)
+  await f.getByText(/^Só o que serve para mim/).click()
+  await f.getByText(/^Só o que serve para mim/).click()
+  await f.getByRole('button', { name: /^Ver \d+ exercícios?$/ }).click()
+  await expect(bt(page, 'Filtros, 2 em uso')).toBeVisible()
+  await bt(page, 'Tirar filtro Mobilidade').click()
+  await expect(page.locator('.busca .linha em').first()).toHaveText('Peito')
+  await bt(page, 'Filtros, 1 em uso').click()
+  await bt(page, 'Limpar filtros').click()
+  await f.getByRole('button', { name: /^Ver/ }).click()
+  await expect(bt(page, 'Filtros')).toBeVisible()
 })
 
 test('3D aparece de verdade', async ({ page }) => {

@@ -1,15 +1,17 @@
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { abrirDia, estado, useEstado } from './estado'
-import { ligado, publicar } from './lib/amigos'
+import { ligado, pendencias, publicar } from './lib/amigos'
 import { guardarOffline } from './lib/offline'
 import { AQUECE, mobilidade } from './lib/plano'
 import { POSE } from './ui/Boneco'
-import { useRota } from './ui/pecas'
+import { Perfil } from './telas/Perfil'
+import { Avatar, useVisual } from './ui/Avatar'
+import { ir, useRota } from './ui/pecas'
 import { Vitruviano } from './ui/Vitruviano'
 import { Alvo, Lente, Vidro } from './vidro/Vidro'
 import { Ajustes } from './telas/Ajustes'
-import { Amigos } from './telas/Amigos'
+import { Amigos, Convite } from './telas/Amigos'
 import { Entenda } from './telas/Entenda'
 import { Entrada } from './telas/Entrada'
 import { Detalhe, Exercicios } from './telas/Exercicios'
@@ -31,6 +33,17 @@ const ABAS: [string, string, string][] = [
   ['/estatistica', 'Estatística', 'M5 21V12M12 21V4M19 21V9'],
   ['/exercicios', 'Exercícios', ''],
 ]
+
+const CONVITE = 'awesome-shape-convite'
+const DE_CONVITE = /^\/amigos?\/[^/]+$/
+/** Entrada para a área Perfil, no alto das abas. O ponto avisa que há algo à espera. */
+function BotaoPerfil() {
+  const { eu } = useEstado()
+  const visual = useVisual()
+  const [n, conta] = useState(0)
+  useEffect(() => { let vivo = true; if (ligado) void pendencias().then((x) => { if (vivo) conta(x) }); return () => { vivo = false } }, [])
+  return <a class="botao-perfil" href={n ? '#/amigos' : '#/perfil'} aria-label={n ? `Perfil, ${n} ${n === 1 ? 'novidade' : 'novidades'}` : 'Perfil'}><Avatar de={{ visual, foto: eu.foto }} lado={40} />{n > 0 && <i />}</a>
+}
 
 function App() {
   const e = useEstado()
@@ -62,12 +75,21 @@ function App() {
   // Mantém em dia a sequência que os amigos veem. Quem não criou conta não envia nada.
   useEffect(() => void publicar(e).catch(() => {}), [e.log, e.seguros, e.presilhas, e.recorde, e.comparar])
 
+  // Convite aberto por quem ainda não respondeu as perguntas: espera a pessoa chegar na Casa.
+  if (!e.perfil && DE_CONVITE.test(rota)) localStorage.setItem(CONVITE, rota)
+  useEffect(() => {
+    const c = localStorage.getItem(CONVITE)
+    if (!c || !e.perfil || (rota !== '/' && rota !== c)) return
+    localStorage.removeItem(CONVITE)
+    if (rota === '/') ir(c)
+  }, [rota, !!e.perfil])
+
   const [, base, id, sub] = rota.split('/')
   const antes = useRef(-1)
   if (!e.perfil || base === 'perguntas') return <Entrada />
   if (base === 'treino') return <Treino />
   if (base === 'ex' && sub === 'entenda') return <Entenda key={id} id={id} />
-  const aba = base === 'ex' ? '/exercicios' : base === 'meus' ? '/plano' : ['ajustes', 'historico', 'fotos', 'compartilhar'].includes(base) ? '/estatistica' : ['amigos', 'importar'].includes(base) ? '/' : `/${base}`
+  const aba = base === 'ex' ? '/exercicios' : base === 'meus' ? '/plano' : ['historico', 'fotos', 'compartilhar'].includes(base) ? '/estatistica' : base === 'importar' ? '/' : `/${base}`
   // A tela nova entra do lado da aba tocada. Antes de desenhar, para o primeiro quadro já sair certo.
   const lugar = ABAS.findIndex(([r]) => r === aba)
   if (lugar !== antes.current) {
@@ -75,9 +97,10 @@ function App() {
     antes.current = lugar
   }
   return (<>
+    {!id && ['/', '/plano', '/comecar', '/estatistica', '/exercicios'].includes(aba) && ABAS.some(([r]) => r === rota) && <BotaoPerfil />}
     {base === 'plano' && id ? <EditarDia lista="plano" i={Number(id)} /> : base === 'meus' ? <EditarDia lista="meus" i={Number(id)} />
       : base === 'plano' ? <Plano /> : base === 'exercicios' ? <Exercicios /> : base === 'ex' ? <Detalhe key={id} id={id} />
-      : base === 'estatistica' ? <Estatistica /> : base === 'historico' ? (id ? <EditarSessao key={id} i={id === 'novo' ? null : Number(id)} /> : <Historico />) : base === 'fotos' ? <Fotos /> : base === 'compartilhar' ? <Compartilhar key={id} i={Number(id)} /> : base === 'ajustes' ? <Ajustes /> : base === 'amigos' && ligado ? <Amigos key={id} convite={id} /> : base === 'importar' ? <Ficha /> : base === 'comecar' ? <Comecar /> : <Casa usadas={usadas} />}
+      : base === 'estatistica' ? <Estatistica /> : base === 'historico' ? (id ? <EditarSessao key={id} i={id === 'novo' ? null : Number(id)} /> : <Historico />) : base === 'fotos' ? <Fotos /> : base === 'compartilhar' ? <Compartilhar key={id} i={Number(id)} /> : base === 'ajustes' ? <Ajustes key={id} grupo={id} /> : base === 'perfil' ? <Perfil /> : ligado && DE_CONVITE.test(rota) ? <Convite key={rota} chave={base === 'amigo' ? `@${id.toLowerCase()}` : id} /> : base === 'amigos' && ligado ? <Amigos /> : base === 'importar' ? <Ficha /> : base === 'comecar' ? <Comecar /> : <Casa usadas={usadas} />}
     <nav class="abas" aria-label="Principal" data-glass-host="">
       <Vidro barra />
       <Lente barra valor={aba} />

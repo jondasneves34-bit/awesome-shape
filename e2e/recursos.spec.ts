@@ -138,7 +138,7 @@ test('modelos prontos e treino por arquivo', async ({ page }) => {
 })
 
 test('traz treinos de outro app, sem repetir, e salva planilha', async ({ page }) => {
-  await abrir(page, {}, '/ajustes')
+  await abrir(page, {}, '/ajustes/dados')
   const csv = `Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds\n${dia(5)} 17:30:00,Push,1h,Bench Press (Barbell),1,100,8,0,0\n${dia(5)} 17:30:00,Push,1h,Coisa Sem Nome Conhecido,1,10,8,0,0\n`
   const manda = () => page.getByLabel('Arquivo de outro app').setInputFiles({ name: 's.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
   await manda()

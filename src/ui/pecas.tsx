@@ -37,7 +37,7 @@ export function Seletor<T extends string>({ rotulo, opcoes, valor, muda }: { rot
   return (
     <div class="seletor" role="group" aria-label={rotulo} data-glass-host="">
       <Lente valor={valor} />
-      {opcoes.map(([v, n]) => <button key={v} class={v} aria-label={n} aria-pressed={v === valor} onClick={() => muda(v)}><Alvo marcado={v === valor}><span>{n}</span></Alvo></button>)}
+      {opcoes.map(([v, n]) => <button key={v} aria-label={n} aria-pressed={v === valor} onClick={() => muda(v)}><Alvo marcado={v === valor}><span>{n}</span></Alvo></button>)}
     </div>
   )
 }

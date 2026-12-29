@@ -1,7 +1,6 @@
 import { useMemo } from 'preact/hooks'
 import { sequencia, useEstado, type Estado } from '../estado'
 import { previstos } from '../lib/agenda'
-import { ligado } from '../lib/amigos'
 import { andamento, TEXTO } from '../lib/desafios'
 import { minutosDe } from '../lib/plano'
 import { barraAtual, dataDe, diaSemana, somar } from '../lib/sequencia'
@@ -90,7 +89,6 @@ export function Casa({ usadas }: { usadas: number }) {
       )}
       <Desafios />
       <Peso />
-      {ligado && <section class="quadro"><h2>Amigos</h2><p>Veja a sequência de quem treina com você e troque treinos.</p><Botao leve href="#/amigos">Abrir amigos</Botao></section>}
     </main>
   )
 }

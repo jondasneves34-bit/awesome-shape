@@ -17,6 +17,7 @@ export function Boneco({ sexo, forca, toca, cor = '#d3281f', rotulo }: { sexo: S
   aoTocar.current = toca
   const [fase, muda] = useState<'carregando' | 'pronto' | 'falhou'>('carregando')
   const [costas, vira] = useState(false)
+  const [perto, aproxima] = useState(false)
   useEffect(() => {
     let vivo = true
     void (async () => {
@@ -25,7 +26,7 @@ export function Boneco({ sexo, forca, toca, cor = '#d3281f', rotulo }: { sexo: S
         if (!vivo) return
         const { ExercisePlayer } = await import('../player')
         if (!vivo || !tela.current) return
-        const p = new ExercisePlayer(tela.current, { data: `${import.meta.env.BASE_URL}data`, accent: cor, background: null, mapa: true, onMuscle: (n) => n && aoTocar.current?.(NOMES[n - 1]) })
+        const p = new ExercisePlayer(tela.current, { data: `${import.meta.env.BASE_URL}data`, accent: cor, background: null, mapa: true, onZoom: aproxima, onMuscle: (n) => n && aoTocar.current?.(NOMES[n - 1]) })
         player.current = p
         if (!(await p.load(POSE, sexo, NOMES.map(() => 0))) || !vivo) return
         p.pause()
@@ -44,6 +45,7 @@ export function Boneco({ sexo, forca, toca, cor = '#d3281f', rotulo }: { sexo: S
         {fase === 'carregando' && <p class="aviso3d" role="status">Carregando o corpo</p>}
         {fase === 'falhou' && <p class="aviso3d">O 3D não carregou. {toca ? 'Use a lista de músculos abaixo.' : 'Os números abaixo continuam valendo.'}</p>}
       </div>
+      {perto && <button class="girar afastar" onClick={() => player.current?.afastar()}>Tirar zoom</button>}
       <button class="girar" data-glass-host="" disabled={fase !== 'pronto'} onClick={() => { player.current?.virar(!costas); vira(!costas) }}><Vidro />{costas ? 'Ver frente' : 'Ver costas'}</button>
     </div>
   )
