@@ -121,7 +121,16 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   // Toque em uma notificação com o app já aberto.
   sw.addEventListener('message', (e) => { if (typeof e.data?.rota === 'string') ir(e.data.rota) })
   // Na primeira visita não há versão antiga para trocar.
-  if (sw.controller) sw.addEventListener('controllerchange', () => { if (!estado().ativa) location.reload() })
+  let trocou = false
+  // Recarregar no meio do treino ou de um texto perderia o que a pessoa está fazendo: espera a próxima ida ou volta.
+  const recarregar = () => { if (trocou && !estado().ativa && !document.activeElement?.matches('input, textarea, select')) location.reload() }
+  if (sw.controller) sw.addEventListener('controllerchange', () => { trocou = true; recarregar() })
+  // O app instalado passa dias em segundo plano sem recarregar. Ao voltar, procura versão nova.
+  // Durante o treino não: a versão nova apaga os arquivos da antiga, que a tela ainda pode pedir.
+  document.addEventListener('visibilitychange', () => {
+    recarregar()
+    if (document.visibilityState === 'visible' && !estado().ativa) void sw.getRegistration().then((x) => x?.update()).catch(() => {})
+  })
   // Falha quando a página recarrega no meio ou não há rede. A próxima abertura tenta de novo.
   sw.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {})
 }

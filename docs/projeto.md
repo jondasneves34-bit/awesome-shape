@@ -155,6 +155,7 @@ Recursos inspirados no [openGym](https://github.com/DuarteSantos8/openGym). Ele 
 - **Juntar:** comparação de três lados, com as marcas da última versão em comum (`awesome-shape-copia`). Treino feito em qualquer aparelho entra, apagado em um some no outro. O plano troca inteiro, nunca pela metade; se os dois mudaram, vale o aparelho em uso. No primeiro encontro vale o plano da conta, e o do aparelho vai para Montados por você.
 - **Gravar:** `guardar_copia` só aceita quem leu a última versão. Senão o app lê, junta e tenta de novo. Uma cópia que o app não entende (versão mais nova) não é tocada.
 - **Escolha:** conta nova nasce com a cópia ligada, dito no formulário. Quem já tinha conta decide em um recado na Casa, porque antes o app prometia não enviar. Desligar apaga do servidor e desliga nos outros aparelhos.
+- **Versão nova:** ao voltar para a tela, o app procura atualização e recarrega. Durante o treino não procura, e com um campo em uso espera a próxima ida ou volta (`src/main.tsx`).
 - **Celular dividido:** treinos de outra conta não se misturam. O app pergunta e não envia nada até a resposta.
 
 ## Notificações (29/12/2026)
