@@ -4,7 +4,7 @@ import { criarPlano, estado, mudar, useEstado, validar } from '../estado'
 import { aparecerNaBusca, ligado, limparUsuario, mostrarNumeros, temConta, trocarSenha, trocarUsuario, usuarioValido } from '../lib/amigos'
 import { DORES, type Dor } from '../lib/base'
 import { NOMES_AVISOS } from '../lib/avisos'
-import { desligarAvisos, ligarAvisos, renovarAvisos, situacaoAvisos } from '../lib/empurra'
+import { desligarAvisos, dispensarAvisos, ligarAvisos, renovarAvisos, situacaoAvisos } from '../lib/empurra'
 import { apagarTudo } from '../lib/midia'
 import { aoRestaurar, apagarConta, desligarCopia, esquecerTudo, ligarCopia, manter, reagendar, sairDaConta, useNuvem } from '../lib/nuvem'
 import { planilha } from '../lib/planilha'
@@ -79,14 +79,14 @@ function Notificacoes({ avisa }: { avisa: (t: string) => void }) {
   const [ocupado, ocupa] = useState(false)
   const s = situacaoAvisos()
   const faz = async (f: () => Promise<string>) => { ocupa(true); try { avisa(await f()) } catch (x) { avisa(motivo(x)) } finally { ocupa(false) } }
-  if (s === 'instalar') return <p>No iPhone, as notificações só funcionam com o app na Tela de Início. No Safari, toque em <b>Compartilhar</b>, depois em <b>Adicionar à Tela de Início</b>, e abra por lá.</p>
+  if (s === 'instalar') return <p>No iPhone, as notificações só funcionam com o app na Tela de Início. No Safari, toque em <b>Compartilhar</b>, depois em <b>Adicionar à Tela de Início</b>, deixe <b>Abrir como App da Web</b> ligado e abra por lá.</p>
   if (s === 'nao') return <p>Este navegador não recebe notificações. O lembrete no calendário, abaixo, funciona em qualquer celular.</p>
   if (!temConta()) return <><p>As notificações saem do servidor, por isso precisam de uma conta. Sem ela, use o lembrete no calendário, abaixo.</p><Botao leve href="#/perfil">Criar conta ou entrar</Botao></>
   if (s === 'bloqueadas') return <p>As notificações estão bloqueadas para este app. Libere nas configurações do celular ou do navegador e volte aqui.</p>
   if (s === 'desligadas') return <><p>Lembretes curtos e bem-humorados, na hora do seu treino e quando a sequência estiver por um fio.</p><Botao disabled={ocupado} onClick={() => void faz(async () => { await ligarAvisos(); reagendar(); await manter(); return 'Notificações ligadas. Mandei uma de teste.' })}>Ligar notificações</Botao></>
   return (<>
     <div class="lista-marca">{NOMES_AVISOS.map(([t, n, d]) => <label key={t} class="marca"><input type="checkbox" checked={e.avisos[t]} onChange={() => { mudar((x) => ({ avisos: { ...x.avisos, [t]: !x.avisos[t] } })); if (t === 'amigos') void renovarAvisos().catch((x) => avisa(motivo(x))) }} /><span><b>{n}</b><br />{d}</span></label>)}</div>
-    <Botao leve disabled={ocupado} onClick={() => void faz(async () => { await desligarAvisos(); return 'Notificações desligadas neste aparelho.' })}>Desligar neste aparelho</Botao>
+    <Botao leve disabled={ocupado} onClick={() => void faz(async () => { await desligarAvisos(); dispensarAvisos(); return 'Notificações desligadas neste aparelho.' })}>Desligar neste aparelho</Botao>
   </>)
 }
 

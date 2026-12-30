@@ -469,9 +469,8 @@ test('treinos de outra conta não se misturam sem a pessoa dizer', async ({ page
   expect((await local(page)).log).toEqual([])
 })
 
-test('notificações: liga na Casa, agenda os avisos, escolhe quais e desliga', async ({ page }) => {
-  // O serviço de notificação do navegador, de mentira.
-  await page.addInitScript(() => {
+/** O serviço de notificação do navegador, de mentira. */
+const comAvisos = (page: Page) => page.addInitScript(() => {
     let inscrito: object | null = null
     const nova = () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/x', toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } }), unsubscribe: async () => { inscrito = null; return true } })
     const reg = { pushManager: { getSubscription: async () => inscrito, subscribe: async (o: { applicationServerKey: Uint8Array }) => { if (o.applicationServerKey.length !== 65) throw new Error('chave'); return (inscrito = nova()) } } }
@@ -480,6 +479,68 @@ test('notificações: liga na Casa, agenda os avisos, escolhe quais e desliga', 
     w.Notification = { permission: localStorage.getItem('pode') ?? 'default', requestPermission: async () => { localStorage.setItem('pode', 'granted'); (w.Notification as { permission: string }).permission = 'granted'; return 'granted' } }
     Object.defineProperty(navigator, 'serviceWorker', { value: { ready: Promise.resolve(reg), getRegistration: async () => reg, register: async () => reg, addEventListener: () => {}, controller: null } })
   })
+test('notificações: quem chega sem conta diz sim uma vez, e elas ligam sozinhas', async ({ page }) => {
+  await comAvisos(page)
+  const b = await servidor(page)
+  await abrir(page)
+  await page.goto('./#/')
+  await bt(page, 'Ligar notificações').click()
+  await expect(page.getByText('as notificações ligam sozinhas')).toBeVisible()
+  expect(b.aparelhos).toEqual([])
+  await page.goto('./#/')
+  await expect(page.getByRole('heading', { name: 'Falta só a conta' })).toBeVisible()
+  // Sem animação: no meio da entrada da tela, o contraste ainda não é o final.
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0].html}`)).toEqual([])
+  }
+  await page.getByRole('link', { name: 'Criar conta ou entrar' }).click()
+  await criar(page)
+  await expect.poll(() => b.aparelhos.length).toBe(1)
+  await expect.poll(() => b.agenda.length).toBeGreaterThan(0)
+  await page.goto('./#/')
+  await expect(page.locator('main')).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Posso cutucar|Falta só/ })).toHaveCount(0)
+})
+
+test('notificações: quem diz não, não é perguntado de novo', async ({ page }) => {
+  await comAvisos(page)
+  await servidor(page)
+  await abrir(page)
+  await page.goto('./#/')
+  await bt(page, 'Agora não').click()
+  await page.reload()
+  await expect(page.locator('main')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Posso cutucar você?' })).toHaveCount(0)
+})
+
+test('notificações: sim e depois não, sem conta, não liga nada', async ({ page }) => {
+  await comAvisos(page)
+  const b = await servidor(page)
+  await abrir(page)
+  await page.goto('./#/')
+  await bt(page, 'Ligar notificações').click()
+  await expect(page.getByText('as notificações ligam sozinhas')).toBeVisible()
+  await page.goto('./#/')
+  await bt(page, 'Agora não').click()
+  await page.goto('./#/perfil')
+  await criar(page)
+  await page.reload()
+  await page.waitForTimeout(2500)
+  expect(b.aparelhos).toEqual([])
+})
+
+test('notificações: no Safari do iPhone, o convite ensina a instalar', async ({ page }) => {
+  await page.addInitScript(() => { delete (window as unknown as Record<string, unknown>).PushManager; Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)' }) })
+  await servidor(page)
+  await abrir(page)
+  await page.goto('./#/')
+  await expect(page.getByText('Abrir como App da Web')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Criar conta' })).toBeVisible()
+})
+
+test('notificações: liga na Casa, agenda os avisos, escolhe quais e desliga', async ({ page }) => {
+  await comAvisos(page)
   const b = await servidor(page)
   await abrir(page)
   await criar(page)

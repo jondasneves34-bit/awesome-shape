@@ -4,7 +4,7 @@ import { apagarConta as apagarNoServidor, banco, confere, publicar, sair, sessao
 import { planejar } from './avisos'
 import { ex, incomoda } from './base'
 import { baseDe, juntar, marca, paraCopia, type Base } from './copia'
-import { desligarAvisos, renovarAvisos } from './empurra'
+import { cumprirAvisos, desligarAvisos, esquecerEscolha, renovarAvisos } from './empurra'
 
 /** Histórico guardado na conta: envia, traz e junta. */
 const CHAVE = 'awesome-shape-copia'
@@ -100,10 +100,17 @@ export function manter(forca = false): Promise<void> {
   }))
 }
 
-/** Depois de criar conta ou entrar: liga a cópia e traz o que houver. */
+/** Quem disse sim às notificações antes de ter conta não precisa pedir outra vez. */
+async function cumprir() {
+  if (!(await cumprirAvisos())) return
+  reagendar()
+  await manter()
+}
+/** Depois de criar conta ou entrar: liga a cópia, traz o que houver e liga as notificações já aceitas. */
 export async function chegou() {
   grava({ ligada: true })
   await manter(true)
+  void cumprir().catch(() => {})
 }
 export async function ligarCopia() { grava({ ligada: true, versao: 0, base: null }); await religar(); await manter(true) }
 /** Quem tinha desligado deixou uma linha vazia no servidor: começa dela. */
@@ -157,7 +164,8 @@ export async function apagarConta() {
 export async function esquecerTudo() {
   if (temConta()) { await desligarAvisos().catch(() => {}); await sair() }
   localStorage.removeItem(CHAVE)
+  esquecerEscolha()
 }
 
 /** Ao abrir o app. */
-export const abrir = () => { void manter(true); void renovarAvisos().catch(() => {}) }
+export const abrir = () => { void manter(true); void renovarAvisos().then(cumprir).catch(() => {}) }

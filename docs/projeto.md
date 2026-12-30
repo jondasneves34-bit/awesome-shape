@@ -163,7 +163,7 @@ Recursos inspirados no [openGym](https://github.com/DuarteSantos8/openGym). Ele 
 - **Tom:** a graça é com a barra, o sofá e o app. Nunca com o corpo, a força ou a falta de quem lê. Os textos do treino estão em `src/lib/avisos.ts`; os de amigos, na migração `copia_e_avisos`.
 - **Como:** o app monta a agenda do próximo mês supondo que a pessoa não treine (`planejar`) e manda para o servidor a cada mudança. O banco confere a fila a cada 5 minutos e chama a função `avisos`, que entrega. Quem já treinou no dia não é lembrado, e aviso com mais de 3 horas de atraso é descartado.
 - **Chaves:** a função `avisos` cria as próprias chaves na primeira chamada e as guarda em `avisos_chaves`, que o app não lê. Apagar essa tabela obriga todos a ligar as notificações de novo.
-- **Permissão:** o app nunca pergunta sozinho. O convite aparece na Casa depois do primeiro treino, uma vez.
+- **Permissão:** o navegador só deixa perguntar depois de um toque. O convite aparece na Casa logo depois das perguntas iniciais, até a pessoa responder. Quem diz sim sem ter conta dá a permissão na hora, e as notificações ligam sozinhas quando a conta é criada (`cumprirAvisos`). Quem diz não, ou desliga, não ouve o convite de novo. No Safari do iPhone, o convite ensina a instalar o app.
 
 ## Tela do treino (29/12/2026)
 

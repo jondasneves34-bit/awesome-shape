@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useRef, useState } from 'preact/hooks'
 import { mudar, sequencia, useEstado, type Eu } from '../estado'
 import { criarConta, entrar, ligado, limparUsuario, linkDe, mostrarPerfil, temConta, usuarioValido, type Turma } from '../lib/amigos'
+import { querAvisos } from '../lib/empurra'
 import { fotoDePerfil } from '../lib/midia'
 import { chegou, useNuvem } from '../lib/nuvem'
 import { motivo, useTurma } from '../lib/turma'
@@ -130,7 +131,7 @@ export function Perfil() {
       {situacao === 'outra' && <OutraConta />}
       {turma && usuario && <section><h2>Chame alguém</h2><p>Quem abrir seu link cai direto no app e só confirma o pedido.</p><Botao onClick={() => void chamar(usuario, avisa)}>Compartilhar meu link</Botao></section>}
       {turma && !usuario && <section><h2>Escolha seu usuário</h2><p>Sua conta ainda é a antiga, presa a este navegador. Com usuário e senha, ela abre em qualquer aparelho, com os mesmos amigos.</p><FormConta antiga faz={faz} ocupado={ocupado} /></section>}
-      {semConta && <section><h2>Treine com amigos</h2><p>Crie um usuário para adicionar amigos e disputar em grupo. O app continua funcionando sem conta.</p><FormConta faz={faz} ocupado={ocupado} /><OQueSai /></section>}
+      {semConta && <section><h2>Treine com amigos</h2><p>Crie um usuário para adicionar amigos e disputar em grupo. O app continua funcionando sem conta.</p>{querAvisos() && <p class="faixa-aviso">Permissão dada. Com a conta criada, as notificações ligam sozinhas.</p>}<FormConta faz={faz} ocupado={ocupado} /><OQueSai /></section>}
       <Folha aberta={editando} fechar={() => edita(false)} titulo="Editar perfil"><EditarPerfil turma={turma} pronto={(t) => { edita(false); void (temConta() ? faz(async () => t) : avisa(t)) }} /></Folha>
     </main>
   )

@@ -3,6 +3,8 @@ import { banco, confere, temConta } from './amigos'
 
 /** Notificações deste aparelho. Quem entrega é o servidor, mesmo com o app fechado. */
 const CHAVE = 'awesome-shape-avisos'
+const QUER = 'awesome-shape-avisos-quer'
+const DISPENSOU = 'awesome-shape-avisos-nao'
 const iphone = () => /iPhone|iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent))
 export type Pode = 'ligadas' | 'desligadas' | 'bloqueadas' | 'instalar' | 'nao'
 export function situacaoAvisos(): Pode {
@@ -27,16 +29,31 @@ async function registrar() {
   const { endpoint, keys } = i.toJSON()
   confere(await b.rpc('registrar_aparelho', { endereco: endpoint, chave: keys!.p256dh, segredo: keys!.auth, fuso: Intl.DateTimeFormat().resolvedOptions().timeZone, amigos: estado().avisos.amigos }))
 }
-/** Precisa vir de um toque: os navegadores só perguntam assim. */
+/** Quem disse não, ou desligou, não ouve o convite de novo. */
+export function dispensarAvisos() { localStorage.setItem(DISPENSOU, '1'); localStorage.removeItem(QUER) }
+export const avisosDispensados = () => !!localStorage.getItem(DISPENSOU)
+/** Disse sim antes de ter conta. */
+export const querAvisos = () => !!localStorage.getItem(QUER)
+export function esquecerEscolha() { for (const c of [CHAVE, QUER, DISPENSOU]) localStorage.removeItem(c) }
+/** Precisa vir de um toque: os navegadores só perguntam assim. Sem conta, guarda o sim e devolve `false`. */
 export async function ligarAvisos() {
   const r = await Notification.requestPermission()
   if (r === 'denied') throw new Error('As notificações estão bloqueadas para este app. Libere nas configurações do celular ou do navegador.')
   if (r !== 'granted') throw new Error('Sem a permissão, não dá para avisar. Quando quiser, é só tocar de novo.')
+  localStorage.setItem(QUER, '1')
+  return cumprirAvisos()
+}
+/** Liga sozinho para quem já disse sim e deu a permissão. Se falhar, a próxima abertura tenta de novo. */
+export async function cumprirAvisos() {
+  if (!querAvisos() || !temConta() || Notification.permission !== 'granted') return false
   await registrar()
   localStorage.setItem(CHAVE, '1')
+  localStorage.removeItem(QUER)
+  return true
 }
 export async function desligarAvisos() {
   localStorage.removeItem(CHAVE)
+  localStorage.removeItem(QUER)
   if (!('serviceWorker' in navigator)) return
   const i = await (await navigator.serviceWorker.getRegistration())?.pushManager?.getSubscription()
   if (!i) return
