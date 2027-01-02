@@ -3,8 +3,8 @@ const APP = 'awesome-app-__VERSAO__'
 const MIDIA = 'awesome-midia-61230a8'
 const LISTA = __LISTA__
 
-// A versão nova assume logo; a página recarrega sozinha se não houver treino em andamento (src/main.tsx).
-self.addEventListener('install', () => void self.skipWaiting())
+// A versão nova espera: ao assumir, apaga os arquivos da antiga. A página avisa quando pode e recarrega (src/main.tsx).
+self.addEventListener('message', (e) => { if (e.data === 'assumir') e.waitUntil(self.skipWaiting()) })
 self.addEventListener('install', (e) => e.waitUntil(caches.open(APP).then((c) => c.addAll(LISTA.map((u) => new Request(u, { cache: 'reload' }))))))
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   // Só apaga caches deste app: no GitHub Pages, outros projetos dividem o mesmo endereço.
